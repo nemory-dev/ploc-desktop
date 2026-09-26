@@ -1,1 +1,98 @@
-"# ploc-desktop" 
+# ploc-desktop
+
+기존 AI 개발 도구의 기록에서 요청·재지시·결과를 확인하고, 원문 근거가 있는 개선안을 만드는 macOS 보조 앱 프로젝트입니다.
+
+현재 **P1 수집 검증 도구**까지 구현했습니다. SwiftUI 앱·로컬 DB·회고 분석은 아직 없습니다.
+실제 개인 기록을 검증하기 전에 합성 데이터로 조회·격리·실패 처리를 검증합니다.
+
+- [제품 설계](docs/product.md) · [아키텍처](docs/architecture.md) · [전체 계획](docs/plan.md)
+- [계획 검토](docs/implementation-review.md) · [P1 수집 계약과 결과](docs/source-contract.md)
+
+## 준비
+
+macOS, Python 3.11 이상, `codex-cli 0.155.1`이 필요합니다. 추가 Python 패키지는 없습니다.
+다른 CLI 버전은 호환성을 확인하기 전 실행을 거부합니다. API 키나 로그인은 필요하지 않습니다.
+
+```sh
+python3 --version
+codex --version
+```
+
+## 합성 데이터 실행
+
+저장소 루트에서 실행합니다. 개인 기록 디렉터리를 자동 탐색하지 않습니다.
+
+```sh
+python3 -m tools.codex_probe --sample tests/fixtures/completed.jsonl
+```
+
+두 턴, 사용자 메시지 2개와 에이전트 메시지 2개가 관찰되어야 합니다.
+`status: observed`는 도구가 자료를 관찰했다는 의미이며 제품 작업의 성공 판정이 아닙니다.
+`p1_acceptance`는 실제 원본 UI 대조 전 항상 미검증 상태입니다.
+
+## 선택한 실제 기록 검증
+
+완료된 로컬 Codex 기록 중 사용하기로 정한 JSONL 파일만 지정합니다.
+활성·아카이브 합계 최대 10개이며, 파일 64 MiB/전체 256 MiB/레코드 4 MiB를 넘으면 중단합니다.
+기록은 민감한 텍스트를 포함할 수 있습니다. 인증 파일·설정·원본 DB는 복사하지 않습니다.
+
+```sh
+python3 -m tools.codex_probe \
+  --sample /absolute/path/to/selected-rollout.jsonl \
+  --archived-sample /absolute/path/to/selected-archived-rollout.jsonl
+```
+
+기본 동작은 원문·ID·경로를 제외한 JSON 보고서 출력입니다. 임시 복사본과 API 응답은 보관하지 않습니다.
+Mac의 임시 폴더에 격리 프로필을 만들고, 자식 프로세스에 네트워크 차단·임시 영역 외 쓰기 금지 정책을 적용합니다.
+helper 종료 뒤 원본 해시를 다시 확인하고 임시 프로필을 정리합니다.
+원본이 동시에 append되면 `source_files_unchanged: false`로 보고되므로 완료된 기록으로 재시도합니다.
+
+원본 UI와 텍스트·순서를 대조할 때만 `--review-dir`을 추가합니다.
+**이 옵션은 원문 API 응답을 디스크에 남깁니다.** 저장소 밖 새 폴더만 허용하며 부모 폴더는 존재해야 합니다.
+파일 권한은 소유자 읽기/쓰기(0600), 폴더는 0700입니다. 기존 폴더는 덮어쓰지 않습니다.
+
+```sh
+python3 -m tools.codex_probe \
+  --sample /absolute/path/to/selected-rollout.jsonl \
+  --review-dir /absolute/private/location/new-review-directory
+```
+
+생성된 `sample-1.json`의 `responses`에 원문 응답이, `locators`에 항목별 JSON Pointer가 있습니다.
+예: `/responses/1/thread/turns/0/items/0`. 이 위치의 텍스트를 원본 Codex UI와 대조합니다.
+내보낸 폴더는 자동 삭제하지 않으며 검토 후 사용자가 제거합니다. Git·공유·동기화 폴더에는 두지 마세요.
+
+## 검증
+
+기본 테스트는 합성 데이터와 가짜 helper를 사용하며 Codex 설치가 필요 없습니다.
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+실제 macOS 정책과 설치된 Codex를 검증하려면 다음을 실행합니다. 이것도 **합성 기록만** 사용합니다.
+
+```sh
+PLOC_RUN_INTEGRATION=1 python3 -m unittest discover -s tests -v
+```
+
+정상·손상·미완료 입력, 동일 자료 재조회, legacy/paginated 이력,
+커서 순환·응답 제한·타임아웃·helper 종료·출력 정보 제한·symlink·격리 정책을 확인합니다.
+앱 빌드/Swift 테스트/DB migration/CI는 아직 도입하지 않았습니다.
+
+## 문제 해결
+
+| 상태 코드 | 조치 |
+|---|---|
+| `sandbox_or_version_check_failed` | 중첩 샌드박스가 `sandbox-exec`를 막을 수 있습니다. macOS 터미널에서 실행하세요. 보호를 끄는 우회 옵션은 없습니다. |
+| `unsupported_cli_version` | 설치 버전의 스키마와 통합 테스트를 검증한 후 지원 범위를 갱신합니다. 버전 검사만 제거하지 않습니다. |
+| `unsafe_sample` | 명시 파일이 읽을 수 있는 정규 파일인지 확인합니다. 파일 심볼릭 링크는 허용하지 않습니다. |
+| `invalid_session_metadata` | session_meta의 UUID·timestamp가 있는 Codex rollout인지 확인합니다. 임의 JSON이나 인증 파일은 입력이 아닙니다. |
+| `duplicate_thread` | 같은 작업 ID를 가진 복사본을 동시에 넣지 않습니다. 재조회 비교는 도구가 두 번 수행합니다. |
+| `rpc_timeout` | 더 작은 완료 기록으로 재시도하거나 `--timeout 30`을 지정합니다(최대 60초/RPC). |
+| `response_too_large`, `page_limit` | 현재 한도 밖입니다. 전체 수집 성공으로 처리하지 말고 대용량 입력 지원을 별도로 검증합니다. |
+| `partial`, `unknown_items` | 누락·미지원 항목이 있으므로 원문을 대조하고 지원 범위를 확인합니다. |
+| `review_directory_*` | 저장소 밖의 새 폴더를 지정합니다. 부모 폴더가 존재하는지 확인합니다. |
+
+종료 코드 0은 관찰 완료, 2는 부분 결과·실패·취소입니다. 중단·실패 보고서도 원문을 출력하지 않습니다.
+강제 종료(SIGKILL)·전원 중단에서는 Python 정리가 실행되지 않을 수 있습니다.
+이때 OS 임시 영역의 해당 실행 `ploc-probe-*` 폴더만 확인해 제거하세요.

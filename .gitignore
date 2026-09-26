@@ -1,0 +1,23 @@
+# Local build and Python caches
+.DS_Store
+.build/
+.swiftpm/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Never add personal source records, exports, credentials, or databases.
+raw/
+exports/
+private/
+credentials/
+*.jsonl
+*.db
+*.db-*
+*.sqlite*
+auth.json
+.env
+.env.*
+
+# This directory contains authored synthetic data only.
+!tests/fixtures/*.jsonl

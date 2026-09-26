@@ -3,6 +3,11 @@
 작성일: 2026-09-23. 상태: 설계 제안. 구현·Mac 검증·실제 기록 파싱은 수행하지 않았다.
 제품 규칙은 [product.md](product.md), 검증 순서는 [plan.md](plan.md)를 기준으로 한다.
 
+2026-09-26 업데이트: 현재 Mac에서 Swift 6.0.2/Xcode 16.1을 확인했다.
+P1의 Python 개발용 probe를 추가했으며 앱에 Python 백엔드를 채택한 것이 아니다.
+SwiftUI·SQLite 스택 검증은 P1의 실제 표본 대조 이후 진행한다.
+현재 수집 계약·페이지 처리와 제한은 [source-contract.md](source-contract.md)를 따른다.
+
 ## 1. 기술 스택 추천과 결정 조건
 
 **Mac을 다시 사용할 수 있을 때 Swift + SwiftUI + SQLite(GRDB)를 우선 검증하는 안을 추천한다.** macOS 전용이라는 확정 범위에서 UI·파일 선택·앱 생명주기를 한 플랫폼 안에서 다룰 수 있기 때문이다. Swift 경험이 있다는 가정은 하지 않는다.

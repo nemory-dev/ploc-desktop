@@ -4,6 +4,21 @@
 
 관련 문서: [제품](product.md), [아키텍처](architecture.md).
 
+### 2026-09-26 착수 업데이트
+
+사용자의 구현 착수 요청으로 빈 Mac 작업 폴더에 최신 `main`을 clone했고,
+`feat/codex-collection-probe` 브랜치에서 P1 개발용 수집 검증 도구를 구현했다.
+현재 환경은 arm64/macOS 15.6.1/Xcode 16.1/Swift 6.0.2/Codex CLI 0.155.1이다.
+아래 Windows·Mac 사용 불가 및 미착수 기록은 9월 23일의 과거 상태다.
+
+- [검토 결과와 보완점](implementation-review.md)
+- [P1 세부 구현계획](p1-implementation.md)
+- [수집 계약·실험 결과](source-contract.md)
+- [실행·검증 방법](../README.md)
+
+현재 완료 범위는 검증 도구와 합성 데이터 테스트다. 실제 기록은 사용 범위 선택을
+기다리는 상태이며 P1 합격·P2 이후 착수·MVP 완료로 처리하지 않는다.
+
 ## 1. 현재 상태와 결정 기록
 
 | 항목 | 관찰 또는 결정 | 상태 |
