@@ -5,7 +5,9 @@
 
 2026-09-26 업데이트: 현재 Mac에서 Swift 6.0.2/Xcode 16.1을 확인했다.
 P1의 Python 개발용 probe를 추가했으며 앱에 Python 백엔드를 채택한 것이 아니다.
-SwiftUI·SQLite 스택 검증은 P1의 실제 표본 대조 이후 진행한다.
+실제 표본 5개의 JSONL 근거 연결을 검증했다. 현재 앱의 수집 경로 후보는 JSONL 파일 선택이다.
+API 프로토콜 probe는 비교 실험으로 유지하며 Python을 앱에 포함하는 결정은 아니다.
+SwiftUI·SQLite 스택 검증은 P1의 원본 UI 대조 이후 진행한다.
 현재 수집 계약·페이지 처리와 제한은 [source-contract.md](source-contract.md)를 따른다.
 
 ## 1. 기술 스택 추천과 결정 조건

@@ -81,3 +81,9 @@ class SnapshotTests(unittest.TestCase):
         self.source.write_bytes(rollout())
         sample = stage_sample(self.source, self.target, archived=True)
         self.assertEqual(sample.destination.parent.name, 'archived_sessions')
+
+    def test_deep_json_is_counted_as_error(self):
+        deep=b'['*2000+b'0'+b']'*2000+b'\n'
+        self.source.write_bytes(rollout()+deep)
+        result=stage_sample(self.source,self.target)
+        self.assertEqual(result.errors,1)

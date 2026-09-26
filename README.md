@@ -2,11 +2,33 @@
 
 기존 AI 개발 도구의 기록에서 요청·재지시·결과를 확인하고, 원문 근거가 있는 개선안을 만드는 macOS 보조 앱 프로젝트입니다.
 
-현재 **P1 수집 검증 도구**까지 구현했습니다. SwiftUI 앱·로컬 DB·회고 분석은 아직 없습니다.
-실제 개인 기록을 검증하기 전에 합성 데이터로 조회·격리·실패 처리를 검증합니다.
+현재 **P1 수집 검증 도구와 실제 표본 5개의 JSONL 대조**까지 진행했습니다.
+SwiftUI 앱·로컬 DB·회고 분석은 아직 없습니다. 개인 원문은 저장소에 포함하지 않습니다.
 
 - [제품 설계](docs/product.md) · [아키텍처](docs/architecture.md) · [전체 계획](docs/plan.md)
 - [계획 검토](docs/implementation-review.md) · [P1 수집 계약과 결과](docs/source-contract.md)
+- [실제 표본 결과와 JSONL 대안](docs/p1-jsonl-validation.md)
+
+## 다음 앱의 수집 경로 후보: JSONL 파일 선택
+
+실제 paginated 기록은 JSONL 복사본만 넣은 공식 조회 실험에서 메시지가 복원되지 않았습니다.
+따라서 파일의 `event_msg/item_completed`를 읽는 검증기를 추가했습니다.
+`response_item` 모델 입력은 별도 표현이므로 사용자 요청으로 다시 집계하지 않습니다.
+
+Python 3.11 이상만 있으면 합성 예시를 실행할 수 있습니다. 이 경로는 Codex helper를 실행하지 않습니다.
+
+```sh
+python3 -m tools.codex_probe.verify_jsonl --sample tests/fixtures/paginated.jsonl
+```
+
+명시한 실제 파일을 확인하려면 같은 명령에 `--sample /absolute/path/to/selected-rollout.jsonl`을 지정합니다.
+현재 관찰한 원본 버전 `0.155.0-alpha.9.2`, `0.158.0-alpha.2`의 paginated 형식만 지원합니다.
+레코드 한도는 16 MiB, 파일 64 MiB/합계 256 MiB/최대 10개입니다.
+원문은 임시 복사본에서 읽고 검증 후 삭제하며, stdout에는 개수·상태만 남깁니다.
+미지원 항목·압축·상속·리비전·손상·미완료가 있으면 `partial`로 보고합니다.
+원문 근거 일치는 확인했지만, 사람의 원본 UI 대조와 제품 가치 평가는 별도입니다.
+
+아래 공식 API probe는 비교 실험용으로 유지합니다. 앱에 두 수집 경로를 동시에 구현한 것은 아닙니다.
 
 ## 준비
 

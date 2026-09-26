@@ -49,7 +49,7 @@ def stage_sample(source, profile, *, archived=False, max_bytes=64 * 1024 * 1024,
                     raise ValueError()
                 thread_id = str(uuid.UUID(meta['payload']['id']))
                 timestamp = datetime.fromisoformat(meta['payload']['timestamp'].replace('Z', '+00:00'))
-            except (ValueError, KeyError, TypeError, AttributeError):
+            except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
                 raise ProbeError('invalid_session_metadata') from None
             folder = profile / ('archived_sessions' if archived else timestamp.strftime('sessions/%Y/%m/%d'))
             destination = folder / f'rollout-{timestamp:%Y-%m-%dT%H-%M-%S}-{thread_id}.jsonl'
@@ -73,7 +73,7 @@ def stage_sample(source, profile, *, archived=False, max_bytes=64 * 1024 * 1024,
                         record = json.loads(line)
                         if not isinstance(record, dict):
                             errors += 1
-                    except (ValueError, UnicodeError):
+                    except (ValueError, UnicodeError, RecursionError):
                         if line.endswith(b'\n'):
                             errors += 1
                         else:

@@ -1,7 +1,8 @@
 # P1 수집 검증 도구 구현계획
 
 실행 절차: `superpowers:executing-plans`로 순차 구현한다. 사용자 요청에 따라
-commit·push·PR은 하지 않는다. 검토 근거는 [구현계획 검토](implementation-review.md).
+초기 작업에서 commit·push·PR은 하지 않았고, 이후 사용자 요청으로 `5515b9a`에 커밋했다.
+push·PR은 요청하지 않았다. 검토 근거는 [구현계획 검토](implementation-review.md).
 
 **목표:** 선택된 로컬 기록의 격리 복사본으로 공식 조회 경로를 검증할 실행 가능한 도구를 만든다.
 
@@ -25,7 +26,7 @@ commit·push·PR은 하지 않는다. 검토 근거는 [구현계획 검토](imp
 - [x] `tools/codex_probe/__main__.py`: macOS sandbox-exec로 network deny·격리 경로 외 쓰기 금지,
   최소 환경·인증 없는 프로필, 임시 복사본 정리, 개수·상태 코드만 출력.
 - [x] `python3 -m unittest discover -s tests -v` 실행. 합성 표본으로 실제 CLI 통합 검증.
-- [ ] 실제 표본 사용 허용 시 선택 범위만 검증. 사람의 원본 UI 대조·제품 가치 검증은 별도로 남긴다.
+- [x] 실제 표본 5개 검증. [JSONL 대안과 결과](p1-jsonl-validation.md)를 추가했다. 사람의 원본 UI 대조·제품 가치 검증은 별도로 남긴다.
 - [x] README 실행법·장애 대응, source contract·검증 결과, 기존 plan의 현재 상태 갱신.
 
 추가 검증: stdin backpressure·broken pipe 종료·helper symlink, macOS 실제 격리,
