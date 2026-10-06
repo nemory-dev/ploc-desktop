@@ -23,7 +23,7 @@ public enum SnapshotSelection {
     }
 
     private static func classify(current: SnapshotRevision, incoming: SnapshotRevision) -> SnapshotRelationship {
-        guard current.inspection.threadID == incoming.inspection.threadID else { return .divergent }
+        guard current.inspection.threadKey == incoming.inspection.threadKey else { return .divergent }
         if current.raw == incoming.raw { return .identical }
 
         if incoming.raw.starts(with: current.raw) {
@@ -34,6 +34,7 @@ public enum SnapshotSelection {
                   incoming.inspection.counts.unsupported <= current.inspection.counts.unsupported,
                   incoming.inspection.counts.incomplete == 0,
                   !incoming.inspection.limitations.contains("in_progress_turn"),
+                  !hasUnverifiedClaudeLineage(incoming.inspection),
                   addedRecordsAreSupported(current: current, incoming: incoming) else { return .incomplete }
             return .append
         }
@@ -70,6 +71,13 @@ public enum SnapshotSelection {
         !revision.raw.isEmpty && digest(revision.raw) == revision.inspection.inputDigest
     }
 
+    private static func hasUnverifiedClaudeLineage(_ inspection: Inspection) -> Bool {
+        guard inspection.sourceKind == .claudeCode else { return false }
+        let unsafe: Set<String> = ["missing_parent", "branched_history", "cyclic_parent_chain", "compacted_history",
+                                   "sidechain_history", "metadata_messages", "team_history", "context_flags_invalid"]
+        return inspection.limitations.contains { unsafe.contains($0) }
+    }
+
     private static func addedRecordsAreSupported(current: SnapshotRevision, incoming: SnapshotRevision) -> Bool {
         guard current.inspection.counts.unsupported > 0 else { return true }
         guard let metadataEnd = current.raw.firstIndex(of: 10) else { return false }
@@ -77,7 +85,7 @@ public enum SnapshotSelection {
         addedRecords.append(incoming.raw.dropFirst(current.raw.count))
         // The full parser counts an identical unsupported item as a duplicate. Parsing only
         // the appended records prevents that duplicate from bypassing the unsupported gate.
-        guard let inspection = try? JSONLReader.parse(addedRecords) else { return false }
+        guard let inspection = try? SourceReader.parse(addedRecords, adapterVersion: incoming.inspection.adapterVersion) else { return false }
         return inspection.counts.unsupported == 0
     }
 }

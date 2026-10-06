@@ -3,21 +3,24 @@
 
 ## Current State
 
-P1 수집 검증 도구와 D1a SwiftUI·SQLite 로컬 앱이 구현돼 있다. Codex JSONL 가져오기,
+P1 수집 검증 도구와 D1a/D1b SwiftUI·SQLite 로컬 앱이 구현돼 있다. Codex·Claude Code JSONL 가져오기,
 추출 텍스트 검색·연속 읽기·긴 메시지 전체 펼침·해시 검증 원문 이동·재시작 복원이 가능하다.
 v1 원문을 보존하는 v2 migration과 리비전 선택·색인 실패 복구를 검증했다.
-Swift 69개/Python OS·helper 통합 포함 65개 및 release 빌드 통과. [실제 결과](../p2-macos-experiment.md#d1a-추가-검증-2026-10-07).
+최종 Swift 119개(화면 모델 7개 포함)/Python OS·helper 통합 포함 65개 및 release 빌드 통과.
+D1a는 `fd0ab12`에 커밋했고, D1b의 [계약·결과](../claude-source-contract.md)를 추가했다.
+D1b의 네이티브 화면 확인은 Mac 잠금으로 보류 중이다.
 회고 분석·Ploc 로그인/저장·실제 원본 UI 대조·제품 가치 확인은 미완료다.
 
 ## Active Tasks
 
 - [x] D1a: Codex 기록 로컬 검색·연속 읽기·불변 근거 이동. [실행 단위](../plan.md)의 순서와 검증 기준을 따른다.
+- [x] D1b: Claude Code 단일 파일 실험 어댑터·공통 검색/원문·소스 구분·회귀 검증.
 - [ ] 경험 회상 개선: [진단과 제안](../experience-recall-analysis.md)을 검토하고 최초 범위를 정한다. 제안 단계이며 제품 코드 변경 승인으로 간주하지 않는다.
 - [ ] 실제 실패 질의의 범위·검색 trace·정답 asset 존재 여부를 확인해, 코드에서 재현된 문제와 운영 누락 원인을 연결한다.
 
 ## Next Actions
 
-1. D1b Claude Code 단일 파일: 공식 SDK·합성 자료의 구조/분기/도구 결과 계약 → 공통 검색·근거 표시 → 검증·커밋.
+1. Mac 잠금 해제 후 D1b 합성 파일의 네이티브 화면 확인.
 2. D1c 폴더 가져오기·취소·재시도·대표 크기 검증.
 
 경험 회상 별도 제안의 후속 순서:

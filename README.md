@@ -2,17 +2,18 @@
 
 기존 AI 개발 도구의 기록에서 요청·재지시·결과를 확인하고, 원문 근거가 있는 개선안을 만드는 macOS 보조 앱 프로젝트입니다.
 
-현재 **P1 수집 검증 도구와 D1a 로컬 검색·연속 읽기 앱**을 구현했습니다.
-Codex JSONL 가져오기·추출 텍스트 검색·긴 메시지 펼침·검증한 원문 이동·재시작 복원이 가능합니다. 회고 분석은 아직 없습니다.
+현재 **P1 수집 검증 도구와 D1a/D1b 로컬 검색·연속 읽기 앱**을 구현했습니다.
+Codex·Claude Code JSONL 가져오기·추출 텍스트 검색·긴 메시지 펼침·검증한 원문 이동·재시작 복원이 가능합니다. 회고 분석은 아직 없습니다.
 사람의 실제 Codex UI 대조와 제품 가치 검증은 남아 있습니다. 개인 원문은 저장소에 포함하지 않습니다.
 
 - [제품 설계](docs/product.md) · [아키텍처](docs/architecture.md) · [전체 계획](docs/plan.md)
 - [계획 검토](docs/implementation-review.md) · [P1 수집 계약과 결과](docs/source-contract.md)
 - [실제 표본 결과와 JSONL 대안](docs/p1-jsonl-validation.md)
-- [P2 구현·검증·남은 항목](docs/p2-macos-experiment.md)
+- [P2/D1a 구현·검증·남은 항목](docs/p2-macos-experiment.md)
+- [Claude Code 실험 수집 계약·D1b 결과](docs/claude-source-contract.md)
 - [데스크톱 회고·검색 설계](docs/ux-memory-design.md): 2026-09-27 방향 갱신. Ploc 기능의 PC 앱으로서 로컬 대화 기록과 Ploc 데이터를 함께 회고한다.
 
-다음 단계는 **D1b: Claude Code 단일 JSONL 지원**, 그다음은 D1c 폴더 가져오기입니다.
+D1b의 **Claude Code 단일 JSONL 실험 지원**을 추가했습니다. 다음 단계는 D1c 폴더 가져오기입니다.
 D1a의 실제 검증과 검색 범위는 [실행 결과](docs/p2-macos-experiment.md#d1a-추가-검증-2026-10-07)를 참고하세요. [계획의 착수 조건](docs/plan.md)에 따라
 Ploc 로그인·저장은 자기 토큰 식별과 단계별 저장·재시도 계약을 검증한 뒤 구현합니다. 아직 구현된 기능은 아닙니다.
 
@@ -32,6 +33,8 @@ open .build/PlocDesktop.app
 2. 원시 7행, 표시 이벤트 3개를 확인하고 검색창에 `공개`를 입력합니다.
 3. 결과를 열어 연속 대화에서 메시지를 확인한 뒤 `원문 보기`로 원문 4행을 대조합니다.
 4. 검색으로 돌아가면 검색어·선택을 유지합니다. 재가져오기는 중복 저장하지 않고, 재시작 시 읽던 위치를 복원합니다.
+5. Claude Code 예시는 `tests/fixtures/claude-session.jsonl`을 선택한 뒤 `잠금`을 검색합니다.
+   도구 결과·메타/하위 에이전트 맥락은 사용자 요청으로 검색하지 않으며 원문으로 확인할 수 있습니다.
 
 기본 저장소는 `~/Library/Application Support/PlocDesktop/snapshots.sqlite`입니다.
 원문을 로컬에 복사해 보존하며 암호화 DB는 아닙니다. 폴더 감시·외부 전송은 없습니다.
@@ -48,7 +51,9 @@ ploc_test_dir="$(mktemp -d /private/tmp/ploc-ui.XXXXXX)"
 open .build/PlocDesktop.app --args --storage-directory "$ploc_test_dir"
 ```
 
-지원하지 않는 버전은 가져오기를 거절하며 기존 데이터는 유지합니다.
+Codex는 지원하지 않는 버전을 거절하며 기존 데이터는 유지합니다. Claude Code는 알려진 메시지 구조를 검증하는
+실험 어댑터로, 항상 선택 파일 범위·완료 미확인을 표시합니다. 별도 subagent 파일이나 Claude Chat 기록을 자동 수집하지 않습니다.
+실제 버전별 원본 UI 대조는 아직 하지 않았습니다.
 권한 오류는 파일을 다시 선택하고, 저장 오류는 디스크 여유 공간·폴더 쓰기 권한을 확인하세요.
 새 형식/손상된 DB를 자동 초기화하지 않습니다. 이 앱은 로컬 개발용 ad-hoc 서명이며,
 App Sandbox·외부 배포용 서명/notarization은 아직 검증하지 않았습니다.

@@ -27,13 +27,13 @@ public actor SnapshotStore {
 
     public func importFile(_ url: URL) throws -> ImportResult {
         let raw = try JSONLReader.readFile(url)
-        let inspection = try JSONLReader.parse(raw)
+        let inspection = try SourceReader.parse(raw)
         try Task.checkCancellation()
-        let id = digest(Data((JSONLReader.adapterVersion + ":" + inspection.inputDigest).utf8))
+        let id = digest(Data((inspection.adapterVersion + ":" + inspection.inputDigest).utf8))
         let snapshot = Snapshot(
             id: id, sourceName: url.lastPathComponent, importedAt: Date(),
             sourceVersion: inspection.sourceVersion, threadID: inspection.threadID,
-            eventCount: inspection.events.count, limitations: inspection.limitations
+            eventCount: inspection.events.count, limitations: inspection.limitations, sourceKind: inspection.sourceKind
         )
         let summary = try JSONEncoder().encode(snapshot)
         let database = try Database(directory: directory)
@@ -54,7 +54,7 @@ public actor SnapshotStore {
         )
         defer { sqlite3_finalize(statement) }
         try bind(id, to: statement, at: 1)
-        try bind(JSONLReader.adapterVersion, to: statement, at: 2)
+        try bind(inspection.adapterVersion, to: statement, at: 2)
         guard sqlite3_bind_double(statement, 3, snapshot.importedAt.timeIntervalSince1970) == SQLITE_OK else {
             throw PlocError.storageFailure
         }
@@ -116,16 +116,18 @@ public actor SnapshotStore {
         let code = sqlite3_step(statement)
         if code == SQLITE_DONE { return nil }
         guard code == SQLITE_ROW else { throw PlocError.storageFailure }
-        guard let adapter = sqlite3_column_text(statement, 0),
-              String(cString: adapter) == JSONLReader.adapterVersion else { throw PlocError.unsupportedDatabase }
+        let adapter = columnText(statement, 0)
+        guard [SourceKind.codex.adapterVersion, SourceKind.claudeCode.adapterVersion].contains(adapter) else {
+            throw PlocError.unsupportedDatabase
+        }
         let snapshot = try decodeSummary(blob(statement, column: 1))
         let raw = try blob(statement, column: 2, maximum: JSONLReader.maxFileBytes)
-        guard digest(Data((JSONLReader.adapterVersion + ":" + digest(raw)).utf8)) == id else {
+        guard digest(Data((adapter + ":" + digest(raw)).utf8)) == id else {
             throw PlocError.corruptEvidence
         }
-        let inspection = try JSONLReader.parse(raw)
+        let inspection = try SourceReader.parse(raw, adapterVersion: adapter)
         guard snapshot.id == id, snapshot.sourceVersion == inspection.sourceVersion,
-              snapshot.threadID == inspection.threadID, snapshot.eventCount == inspection.events.count,
+              snapshot.threadID == inspection.threadID, snapshot.sourceKind == inspection.sourceKind, snapshot.eventCount == inspection.events.count,
               snapshot.limitations == inspection.limitations else { throw PlocError.corruptEvidence }
         return LoadedSnapshot(snapshot: snapshot, raw: raw, inspection: inspection)
     }

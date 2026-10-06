@@ -85,6 +85,7 @@ struct ConversationView: View {
                 Button(showReport ? "가져오기 상세 접기" : "가져오기 상세") { showReport.toggle() }
             }
             Text(verbatim: loaded.snapshot.sourceName).font(.title3.bold()).lineLimit(1).truncationMode(.middle)
+            Text(loaded.snapshot.sourceKind.displayName).font(.caption).foregroundStyle(.secondary)
             Text("사용자 요청·응답은 펼쳐 읽고, 도구 기록은 필요할 때 펼칩니다. Markdown·링크·이미지는 텍스트로 표시합니다.")
                 .font(.caption).foregroundStyle(.secondary)
             if !loaded.inspection.limitations.isEmpty {
@@ -130,9 +131,9 @@ struct ConversationView: View {
         return VStack(alignment: .leading, spacing: 7) {
             Text("원시 \(counts.rawRecords)행 = 지원 \(counts.events) + 중복 \(counts.duplicates) + 제외 \(counts.ignored) + 미지원 \(counts.unsupported) + 오류 \(counts.errors) + 미완료 \(counts.incomplete)")
                 .font(.callout).textSelection(.enabled)
-            Text("표시 이벤트 \(inspection.events.count)개 · 소스 \(inspection.sourceVersion) · 작업 결과: 판단 불가")
+            Text("표시 이벤트 \(inspection.events.count)개 · 소스 \(inspection.sourceKind.displayName) \(inspection.sourceVersion) · 작업 결과: 판단 불가")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("파일 스냅샷 단위입니다. 원본 기록 전체의 완전성과 실제 Codex 화면 대조는 아직 확인하지 않았습니다.")
+            Text("선택한 파일 스냅샷 단위입니다. 원본 기록 전체의 완전성과 실제 원본 화면 대조는 아직 확인하지 않았습니다.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -198,6 +199,9 @@ private struct ConversationMessage: View {
             if event.supersedes != nil {
                 Text("이전 항목의 변경본 · 과거 원문도 보존됨").font(.caption).foregroundStyle(.orange)
             }
+            if ["ToolResult", "ToolUse", "ContextRecord"].contains(event.kind) {
+                Text("도구·맥락 기록 · 사용자 요청이 아님").font(.caption).foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isTarget ? Color.accentColor.opacity(0.06) : Color.clear)
@@ -231,6 +235,9 @@ private func collapsedToolSummary(json: String, kind: String) -> String {
         let count = (item["changes"] as? [Any])?.count ?? (item["changes"] as? [String: Any])?.count
         return count.map { "변경 파일 \($0)개 · 원문 내용 보존" } ?? "파일 변경 내용 · 펼쳐서 확인"
     case "Reasoning": return "수집된 추론 내용 · 펼쳐서 확인"
+    case "ToolUse": return "도구 호출 · 펼쳐서 확인"
+    case "ToolResult": return "도구 결과 · 펼쳐서 확인"
+    case "ContextRecord": return "맥락 기록 · 펼쳐서 확인"
     default: return "원문 내용 보존 · 펼쳐서 확인"
     }
 }
@@ -262,6 +269,7 @@ private struct EvidenceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(request.event.title).font(.headline)
+                    Text(loaded.snapshot.sourceKind.displayName).font(.caption).foregroundStyle(.secondary)
                     Text("원문 \(request.event.locator.line)행 · 바이트 \(request.event.locator.offset)부터 \(request.event.locator.length)바이트")
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     if let errorMessage {
@@ -366,6 +374,19 @@ private func limitationLabel(_ code: String) -> String {
     case "compacted_history": "요약된 과거 기록"
     case "in_progress_turn": "진행 중인 턴"
     case "non_text_content": "텍스트 외 첨부"
+    case "experimental_format": "실험 지원 형식"
+    case "selected_file_only": "선택한 파일만 수집"
+    case "completion_unknown": "작업 완료 여부 미확인"
+    case "source_version_missing": "소스 버전 없음"
+    case "timestamp_missing": "기록 시각 없음"
+    case "timestamp_invalid": "잘못된 기록 시각"
+    case "context_flags_invalid": "맥락 구분 확인 필요"
+    case "missing_parent": "이전 메시지 연결 누락"
+    case "branched_history": "분기된 대화 이력"
+    case "cyclic_parent_chain": "순환하는 메시지 연결"
+    case "sidechain_history": "하위 에이전트 기록"
+    case "metadata_messages": "맥락·지침 메시지"
+    case "team_history": "팀 에이전트 기록"
     default: code
     }
 }

@@ -68,7 +68,7 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
     }
 
     private init(snapshotID: String, snapshotDigest: String, event: EvidenceEvent,
-                 jsonPointer: String, originalRange: Range<Int>?, excerptDigest: String) {
+                 jsonPointer: String, originalRange: Range<Int>?, excerptDigest: String, adapterVersion: String) {
         self.snapshotID = snapshotID
         self.snapshotDigest = snapshotDigest
         eventID = event.id
@@ -77,7 +77,7 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
         utf8Start = originalRange?.lowerBound ?? -1
         utf8End = originalRange?.upperBound ?? -1
         self.excerptDigest = excerptDigest
-        adapterVersion = JSONLReader.adapterVersion
+        self.adapterVersion = adapterVersion
         normalizationVersion = Self.currentNormalizationVersion
         anchorVersion = Self.currentAnchorVersion
         let identity = [snapshotID, snapshotDigest, event.id, String(locator.line), String(locator.offset),
@@ -102,19 +102,16 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
             guard event.textParts.indices.contains(partIndex) else { throw PlocError.notFound }
             let record = try recordData(in: raw, locator: event.locator)
             let snapshotDigest = verifiedSnapshotDigest
-            let content = content(in: record) ?? []
-            let fields = content.enumerated().compactMap { index, part -> (index: Int, text: String)? in
-                guard ["text", "Text"].contains(part["type"] as? String ?? ""),
-                      let text = part["text"] as? String else { return nil }
-                return (index, text)
-            }
+            let adapterVersion = event.sourceKind.adapterVersion
+            let fields = fields(in: record, sourceKind: event.sourceKind) ?? []
             guard fields.indices.contains(partIndex), fields.count == event.textParts.count,
-                  zip(fields, event.textParts).allSatisfy({ $0.0.text.utf8.elementsEqual($0.1.utf8) }) else {
+                  zip(fields, event.textParts).allSatisfy({ $0.0.text.utf8.elementsEqual($0.1.utf8) }),
+                  event.sourceKind == .codex || fields.map(\.pointer) == event.textPointers else {
                 return EvidenceAnchor(snapshotID: snapshotID, snapshotDigest: snapshotDigest, event: event,
-                                      jsonPointer: "", originalRange: nil, excerptDigest: "")
+                                      jsonPointer: "", originalRange: nil, excerptDigest: "", adapterVersion: adapterVersion)
             }
             let field = fields[partIndex]
-            let pointer = "/payload/item/content/\(field.index)/text"
+            let pointer = field.pointer
             let originalRange: Range<Int>?
             if let normalizedUTF8Range {
                 originalRange = try Self.originalRange(in: field.text, normalizedRange: normalizedUTF8Range)
@@ -124,7 +121,7 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
             let excerpt = originalRange.flatMap { utf8Slice(field.text, range: $0) }
             return EvidenceAnchor(snapshotID: snapshotID, snapshotDigest: snapshotDigest, event: event,
                                   jsonPointer: pointer, originalRange: originalRange,
-                                  excerptDigest: excerpt.map { digest(Data($0.utf8)) } ?? "")
+                                  excerptDigest: excerpt.map { digest(Data($0.utf8)) } ?? "", adapterVersion: adapterVersion)
         }
     }
 
@@ -135,7 +132,9 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
         guard let record = String(data: data, encoding: .utf8) else { throw PlocError.corruptEvidence }
         let fallback = ResolvedEvidence(record: record, excerpt: nil, warning: Self.excerptWarning)
         guard anchorVersion == Self.currentAnchorVersion,
-              let text = Self.text(in: data, pointer: jsonPointer),
+              normalizationVersion == Self.currentNormalizationVersion,
+              let sourceKind = Self.sourceKind(for: adapterVersion),
+              let text = Self.fields(in: data, sourceKind: sourceKind)?.first(where: { $0.pointer == jsonPointer })?.text,
               utf8Start >= 0, utf8End >= utf8Start,
               let excerpt = Self.utf8Slice(text, range: utf8Start..<utf8End),
               digest(Data(excerpt.utf8)) == excerptDigest else { return fallback }
@@ -154,20 +153,38 @@ public struct EvidenceAnchor: Codable, Sendable, Equatable, Identifiable {
         return record
     }
 
-    private static func content(in record: Data) -> [[String: Any]]? {
-        guard let root = (try? JSONSerialization.jsonObject(with: record)) as? [String: Any],
-              let payload = root["payload"] as? [String: Any],
-              let item = payload["item"] as? [String: Any] else { return nil }
-        return item["content"] as? [[String: Any]]
+    private static func sourceKind(for adapterVersion: String) -> SourceKind? {
+        if adapterVersion == SourceKind.codex.adapterVersion { return .codex }
+        if adapterVersion == SourceKind.claudeCode.adapterVersion { return .claudeCode }
+        return nil
     }
 
-    private static func text(in record: Data, pointer: String) -> String? {
-        let path = pointer.components(separatedBy: "/")
-        guard path.count == 6, Array(path.prefix(4)) == ["", "payload", "item", "content"],
-              path[5] == "text", let index = Int(path[4]), index >= 0, String(index) == path[4],
-              let content = content(in: record), content.indices.contains(index),
-              ["text", "Text"].contains(content[index]["type"] as? String ?? "") else { return nil }
-        return content[index]["text"] as? String
+    /// Build allowed pointers from the immutable record, retaining source array indices and excluding
+    /// nested tool output, thinking, images, and other non-text blocks even when they contain text keys.
+    private static func fields(in record: Data, sourceKind: SourceKind) -> [(pointer: String, text: String)]? {
+        guard let root = (try? JSONSerialization.jsonObject(with: record)) as? [String: Any] else { return nil }
+        switch sourceKind {
+        case .codex:
+            guard root["type"] as? String == "event_msg",
+                  let payload = root["payload"] as? [String: Any], payload["type"] as? String == "item_completed",
+                  let item = payload["item"] as? [String: Any],
+                  let content = item["content"] as? [[String: Any]] else { return nil }
+            return content.enumerated().compactMap { index, part in
+                guard ["text", "Text"].contains(part["type"] as? String ?? ""),
+                      let text = part["text"] as? String else { return nil }
+                return ("/payload/item/content/\(index)/text", text)
+            }
+        case .claudeCode:
+            guard let type = root["type"] as? String, ["user", "assistant"].contains(type),
+                  let message = root["message"] as? [String: Any], message["role"] as? String == type else { return nil }
+            if let text = message["content"] as? String { return [("/message/content", text)] }
+            guard let content = message["content"] as? [Any] else { return nil }
+            return content.enumerated().compactMap { index, value in
+                guard let part = value as? [String: Any], part["type"] as? String == "text",
+                      let text = part["text"] as? String else { return nil }
+                return ("/message/content/\(index)/text", text)
+            }
+        }
     }
 
     private static func utf8Slice(_ text: String, range: Range<Int>) -> String? {

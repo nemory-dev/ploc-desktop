@@ -37,7 +37,9 @@ P5 → D5 작업 방식 개선, P6 → D6 가치 확인. Ploc 로그인·조회(
 Swift 69개, Python OS/helper 통합 포함 65개 테스트와 release 빌드가 통과했다.
 합성 native UI 및 크기별 성능 결과는 [실험 결과](p2-macos-experiment.md#d1a-추가-검증-2026-10-07)에 있다.
 Codex CLI 0.160.0 helper 호환을 추가했지만 이 버전의 실제 원본 JSONL 지원을 뜻하지 않는다.
-다음 실행은 D1b의 Claude Code 단일 파일이며 D1c·Ploc 연동·경험 분석은 별도 단계다.
+후속 D1b도 구현해 최종 Swift 119개(화면 모델 7개 포함)와 Python 통합 65개가 통과했다.
+Claude Code는 [구조 기반 실험 계약](claude-source-contract.md)이며 실제 버전별 원본 UI 대조는 남아 있다.
+D1b 네이티브 화면은 Mac 잠금으로 확인하지 못했다. 다음 구현은 D1c 폴더 가져오기이며 Ploc 연동·경험 분석은 별도 단계다.
 
 ### 2026-09-27 구현 전 리뷰 반영
 

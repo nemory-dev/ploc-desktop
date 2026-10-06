@@ -207,7 +207,7 @@ final class ReviewModel: ObservableObject {
     func chooseFile() {
         guard canMutate else { return }
         let panel = NSOpenPanel()
-        panel.title = "Codex JSONL 기록 가져오기"
+        panel.title = "Codex / Claude Code JSONL 기록 가져오기"
         panel.message = "선택한 파일의 원문을 이 Mac에 복사해 보관합니다. 원본 파일은 변경하지 않습니다."
         panel.allowedContentTypes = [UTType(filenameExtension: "jsonl") ?? .data]
         panel.allowsMultipleSelection = false
@@ -239,7 +239,7 @@ final class ReviewModel: ObservableObject {
                 showSearch = false
                 Task { await loadSelection() }
                 notice = result.duplicate ? "이미 저장된 파일입니다. 기존 원문을 열었습니다."
-                    : "가져왔습니다. 대화와 원문을 확인해 주세요."
+                    : "가져왔습니다. \(result.snapshot.sourceKind.displayName) 대화와 원문을 확인해 주세요."
                 savePosition()
             } catch is CancellationError {
                 notice = "가져오기를 취소했습니다."

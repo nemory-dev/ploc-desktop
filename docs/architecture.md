@@ -24,6 +24,12 @@ API 프로토콜 probe는 비교 실험으로 유지하며 Python을 앱에 포�
 Ploc은 자기 token ID를 통한 개별 철회와 Python 기억 저장/Spring 카드 생성의 단계별 결과·재시도 계약을 확보한 뒤 구현한다.
 `correlationId`는 현재 클라이언트 추적값이며 서버의 멱등성 보장이 아니다. 연동 선행 조건은 설계 §11의 D0-Ploc 확인표를 따른다.
 
+2026-10-07 구현 업데이트: D1a의 로컬 v2·원문 anchor·검색/연속 읽기와 D1b의 Claude Code 단일 파일을 추가했다.
+현재 흐름은 `SourceReader → JSONLReader/ClaudeCodeReader → SnapshotStore → SearchStore → ReviewModel`이다.
+모든 원문은 기존 SQLite BLOB에 있고, 출처는 summary JSON에서 구분한다. 기존 자료는 Codex로 읽는다.
+출처별 대화 key를 사용하며 기존 Codex ID는 바꾸지 않는다. [D1a 결과](p2-macos-experiment.md#d1a-추가-검증-2026-10-07),
+[D1b 계약·제한](claude-source-contract.md)을 우선하며 아래 미래 논리 모델과 혼동하지 않는다.
+
 ## 1. 기술 스택 추천과 결정 조건
 
 **Mac을 다시 사용할 수 있을 때 Swift + SwiftUI + SQLite(GRDB)를 우선 검증하는 안을 추천한다.** macOS 전용이라는 확정 범위에서 UI·파일 선택·앱 생명주기를 한 플랫폼 안에서 다룰 수 있기 때문이다. Swift 경험이 있다는 가정은 하지 않는다.

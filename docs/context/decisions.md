@@ -29,3 +29,12 @@
 - 새 색인 세대는 완성 후 공개한다. 실패·취소·동시 작성은 기존 세대를 보존하고 다음 재시도를 허용한다.
 - 검색 범위는 추출 텍스트다. 해시·JSON Pointer·UTF-8 범위로 원문을 검증하며 발췌가 불확실하면 전체 레코드로 fallback한다.
 - 자세한 지원 범위와 성능 관측은 [실제 결과](../p2-macos-experiment.md#d1a-추가-검증-2026-10-07). 개인 원문과 Ploc 전송은 추가하지 않는다.
+
+## LOCAL-003: Claude Code 단일 파일의 실험 지원
+
+- 적용: 2026-10-07 D1b. 기존 Codex 원문·snapshot ID·anchor ID·로컬 스키마 v2는 보존한다.
+- 새 summary sourceKind가 없는 기존 자료는 Codex다. Claude key는 `claude-code:` namespace로 UUID 충돌을 막는다.
+- 알려진 메시지 envelope가 있어야 Claude 파일로 가져온다. 요청/응답의 text만 검색하고 tool-only·분기/메타/팀 맥락은 원문으로 보존한다.
+- parent 연결·분기·compaction·시간 오류·미지원 범위를 명시한다. timestamp만 잘못되면 본문은 보존하고 시간을 nil로 둔다.
+- 항상 실험 형식·선택 파일 범위·완료 미확인을 표시한다. 별도 subagent·계정 조회·SDK/LLM/네트워크는 추가하지 않는다.
+- [수집 계약·검증 결과](../claude-source-contract.md). 실제 Claude 버전별 원본 UI 대조는 남아 있다.

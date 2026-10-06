@@ -59,7 +59,7 @@ extension SnapshotStore {
                     return true
                 }
                 if !indexed { break }
-                revisionIDs[snapshot.threadID, default: []].append(snapshot.id)
+                revisionIDs[snapshot.threadKey, default: []].append(snapshot.id)
                 // Close each transaction before yielding: old reading/search remains available.
                 await Task.yield()
             }
@@ -97,7 +97,7 @@ extension SnapshotStore {
             for snapshot in try list() {
                 guard let loaded = try find(snapshot.id, database: database) else { throw PlocError.notFound }
                 try index(loaded, generation: 1, database: database)
-                revisionIDs[snapshot.threadID, default: []].append(snapshot.id)
+                revisionIDs[snapshot.threadKey, default: []].append(snapshot.id)
             }
             for (threadID, candidateIDs) in revisionIDs {
                 let chosen = try migrationChoice(candidateIDs, database: database)
@@ -168,13 +168,16 @@ extension SnapshotStore {
     }
 
     func selectImported(_ incoming: LoadedSnapshot, database: Database) throws {
-        let threadID = incoming.snapshot.threadID
+        let threadID = incoming.snapshot.threadKey
         let selection = try selections(database).first { $0.threadID == threadID }
         guard let selection else {
             try setSelection(threadID: threadID, snapshotID: incoming.snapshot.id, reason: "first_import", needsSelection: false, database: database)
             return
         }
-        guard let activeID = selection.activeSnapshotID, let current = try find(activeID, database: database) else { return }
+        guard let activeID = selection.activeSnapshotID else { return }
+        guard let current = try find(activeID, database: database), current.snapshot.threadKey == threadID else {
+            throw PlocError.corruptEvidence
+        }
         let relationship = SnapshotSelection.relationship(
             current: SnapshotRevision(id: current.snapshot.id, raw: current.raw, inspection: current.inspection),
             incoming: SnapshotRevision(id: incoming.snapshot.id, raw: incoming.raw, inspection: incoming.inspection))
@@ -193,7 +196,7 @@ extension SnapshotStore {
         try prepareInitialIndex(database)
         guard let loaded = try find(snapshotID, database: database) else { throw PlocError.notFound }
         try database.transaction {
-            try setSelection(threadID: loaded.snapshot.threadID, snapshotID: snapshotID, reason: "user_selected", needsSelection: false, database: database)
+            try setSelection(threadID: loaded.snapshot.threadKey, snapshotID: snapshotID, reason: "user_selected", needsSelection: false, database: database)
             try database.setState("data_revision", database.state("data_revision") + 1)
         }
     }
@@ -273,16 +276,19 @@ extension SnapshotStore {
                 loadedCache = try find(snapshotID, database: database)
                 cachedEvents = Dictionary(uniqueKeysWithValues: (loadedCache?.inspection.events ?? []).map { ($0.id, $0) })
             }
-            guard let loaded = loadedCache,
-                  let event = cachedEvents[columnText(statement, 1)] else { throw PlocError.corruptEvidence }
-            let partIndex = Int(sqlite3_column_int(statement, 2))
-            guard event.textParts.indices.contains(partIndex),
+            guard let loaded = loadedCache, loaded.snapshot.threadKey == threadID,
+                  let event = cachedEvents[columnText(statement, 1)],
+                  event.sourceKind == loaded.snapshot.sourceKind,
+                  !requestsOnly || event.kind == "UserMessage" else { throw PlocError.corruptEvidence }
+            guard sqlite3_column_type(statement, 2) == SQLITE_INTEGER,
+                  let partIndex = Int(exactly: sqlite3_column_int64(statement, 2)),
+                  event.textParts.indices.contains(partIndex),
                   SearchText.normalize(event.textParts[partIndex]).utf8.elementsEqual(text.utf8) else { throw PlocError.corruptEvidence }
             grouped[threadID]!.count += matched.count
             guard grouped[threadID]!.matches.count < 3 else { continue }
             for range in ranges.prefix(3 - grouped[threadID]!.matches.count) {
                 let anchor = try EvidenceAnchor.make(snapshotID: snapshotID, raw: loaded.raw, event: event,
-                                                     partIndex: Int(sqlite3_column_int(statement, 2)), normalizedUTF8Range: range, verifiedSnapshotDigest: loaded.inspection.inputDigest)
+                                                     partIndex: partIndex, normalizedUTF8Range: range, verifiedSnapshotDigest: loaded.inspection.inputDigest)
                 grouped[threadID]!.matches.append(SearchMatch(id: anchor.id, eventID: event.id,
                                                              excerpt: SearchText.excerpt(text, range: range), anchor: anchor))
             }

@@ -42,7 +42,7 @@ struct ReviewView: View {
                                      targetEventID: model.targetEventID,
                                      targetAnchor: model.targetAnchor,
                                      readingEventID: model.readingEventID,
-                                     selection: model.selections.first { $0.threadID == loaded.snapshot.threadID },
+                                     selection: model.selections.first { $0.threadID == loaded.snapshot.threadKey },
                                      canSelectRevision: model.canMutate,
                                      onReturn: { model.returnToSearch() },
                                      onPosition: { model.readingEventID = $0 },
@@ -82,7 +82,7 @@ struct ReviewView: View {
             Button("로컬 데이터 전체 삭제", role: .destructive) { Task { await model.deleteAll() } }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("저장된 모든 원문·검색 색인·근거 연결·읽던 위치를 삭제합니다. Codex의 원본 파일은 유지됩니다. 이 작업은 되돌릴 수 없습니다.")
+            Text("저장된 모든 원문·검색 색인·근거 연결·읽던 위치를 삭제합니다. 원본 JSONL 파일은 유지됩니다. 이 작업은 되돌릴 수 없습니다.")
         }
         .task { await model.start() }
         .onExitCommand {
@@ -150,10 +150,12 @@ struct ReviewView: View {
     }
 
     private func snapshotRow(_ snapshot: Snapshot) -> some View {
-        let selection = model.selections.first { $0.threadID == snapshot.threadID }
+        let selection = model.selections.first { $0.threadID == snapshot.threadKey }
         return VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: snapshot.sourceName).lineLimit(1).truncationMode(.middle)
-            Text("\(snapshot.eventCount)개 이벤트 · \(snapshot.importedAt.formatted(date: .abbreviated, time: .shortened))")
+            Text("\(snapshot.sourceKind.displayName) · \(snapshot.eventCount)개 이벤트")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(snapshot.importedAt.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption).foregroundStyle(.secondary)
             if selection?.activeSnapshotID == snapshot.id {
                 Label("검색 대상", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
@@ -192,13 +194,17 @@ private struct SearchResultsView: View {
             ProgressView("저장된 기록 확인 중…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.snapshots.isEmpty {
             ContentUnavailableView {
-                Label("Codex 기록을 검색하고 읽으세요", systemImage: "doc.text.magnifyingglass")
+                Label("대화 기록을 검색하고 읽으세요", systemImage: "doc.text.magnifyingglass")
             } description: {
-                Text("JSONL 파일을 가져오면 요청·응답·도구 기록을 검색할 수 있습니다.\n원문은 이 Mac에 보관하며 외부로 자동 전송하지 않습니다.")
+                Text("Codex 또는 Claude Code JSONL 파일의 요청·응답·도구 기록을 읽고 추출 텍스트를 검색할 수 있습니다.\n원문은 이 Mac에 보관하며 외부로 자동 전송하지 않습니다.")
             } actions: {
                 Button("JSONL 기록 가져오기") { model.chooseFile() }
                     .buttonStyle(.borderedProminent).disabled(!model.canMutate)
-                Text("지원: paginated · 0.155.0-alpha.9.2 / 0.158.0-alpha.2 · 파일 최대 64 MiB")
+                Text("Codex: paginated · 0.155.0-alpha.9.2 / 0.158.0-alpha.2")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Claude Code: 단일 세션 JSONL 실험 지원 · 선택 파일만 수집")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("파일 최대 64 MiB")
                     .font(.caption).foregroundStyle(.secondary)
             }
         } else if model.isPreparingIndex {
@@ -266,7 +272,7 @@ private struct SearchResultsView: View {
                 Text("일치 \(result.matchCount)곳").font(.caption).foregroundStyle(.secondary)
             }
             if let snapshot = model.snapshots.first(where: { $0.id == result.snapshotID }) {
-                Text("Codex · 가져온 시각 \(snapshot.importedAt.formatted(date: .abbreviated, time: .shortened))")
+                Text("\(snapshot.sourceKind.displayName) · 가져온 시각 \(snapshot.importedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !result.limitations.isEmpty {
