@@ -2,14 +2,58 @@
 
 기존 AI 개발 도구의 기록에서 요청·재지시·결과를 확인하고, 원문 근거가 있는 개선안을 만드는 macOS 보조 앱 프로젝트입니다.
 
-현재 **P1 수집 검증 도구와 실제 표본 5개의 JSONL 대조**까지 진행했습니다.
-SwiftUI 앱·로컬 DB·회고 분석은 아직 없습니다. 개인 원문은 저장소에 포함하지 않습니다.
+현재 **P1 수집 검증 도구와 D1a 로컬 검색·연속 읽기 앱**을 구현했습니다.
+Codex JSONL 가져오기·추출 텍스트 검색·긴 메시지 펼침·검증한 원문 이동·재시작 복원이 가능합니다. 회고 분석은 아직 없습니다.
+사람의 실제 Codex UI 대조와 제품 가치 검증은 남아 있습니다. 개인 원문은 저장소에 포함하지 않습니다.
 
 - [제품 설계](docs/product.md) · [아키텍처](docs/architecture.md) · [전체 계획](docs/plan.md)
 - [계획 검토](docs/implementation-review.md) · [P1 수집 계약과 결과](docs/source-contract.md)
 - [실제 표본 결과와 JSONL 대안](docs/p1-jsonl-validation.md)
+- [P2 구현·검증·남은 항목](docs/p2-macos-experiment.md)
+- [데스크톱 회고·검색 설계](docs/ux-memory-design.md): 2026-09-27 방향 갱신. Ploc 기능의 PC 앱으로서 로컬 대화 기록과 Ploc 데이터를 함께 회고한다.
 
-## 다음 앱의 수집 경로 후보: JSONL 파일 선택
+다음 단계는 **D1b: Claude Code 단일 JSONL 지원**, 그다음은 D1c 폴더 가져오기입니다.
+D1a의 실제 검증과 검색 범위는 [실행 결과](docs/p2-macos-experiment.md#d1a-추가-검증-2026-10-07)를 참고하세요. [계획의 착수 조건](docs/plan.md)에 따라
+Ploc 로그인·저장은 자기 토큰 식별과 단계별 저장·재시도 계약을 검증한 뒤 구현합니다. 아직 구현된 기능은 아닙니다.
+
+## macOS 앱 실행
+
+macOS 14 이상, Swift 6/Xcode 16 이상이 필요합니다. 현재 arm64/macOS 15.6.1,
+Xcode 16.1/Swift 6.0.2에서 확인했습니다. 별도 Python·Codex CLI·API 키는 필요하지 않습니다.
+
+```sh
+cd /Users/hyun/dev/ploc-desktop
+swift test
+bash scripts/build-macos.sh
+open .build/PlocDesktop.app
+```
+
+1. `JSONL 기록 가져오기`에서 `tests/fixtures/paginated.jsonl`을 선택합니다.
+2. 원시 7행, 표시 이벤트 3개를 확인하고 검색창에 `공개`를 입력합니다.
+3. 결과를 열어 연속 대화에서 메시지를 확인한 뒤 `원문 보기`로 원문 4행을 대조합니다.
+4. 검색으로 돌아가면 검색어·선택을 유지합니다. 재가져오기는 중복 저장하지 않고, 재시작 시 읽던 위치를 복원합니다.
+
+기본 저장소는 `~/Library/Application Support/PlocDesktop/snapshots.sqlite`입니다.
+원문을 로컬에 복사해 보존하며 암호화 DB는 아닙니다. 폴더 감시·외부 전송은 없습니다.
+휴지통 버튼은 **이 앱이 수집한 데이터 전체 삭제**이며 실행 전 확인창을 표시합니다.
+원본 JSONL은 변경하지 않습니다. 긴 내용은 첫 20,000자를 미리 보고 `전체 보기`로 끝까지 읽을 수 있습니다.
+사용자·에이전트의 추출 텍스트를 NFC 정규화 후 부분 일치로 검색합니다. 명령 출력 등 원문 전체가 검색되는 것은 아닙니다.
+한 대화의 검증된 append만 자동 활성화하며 과거 입력은 현재 선택을 덮지 않습니다. 분기·모호한 리비전은 직접 선택합니다.
+FTS5/trigram이 없거나 짧은 입력이면 같은 의미의 부분 문자열 검색을 사용합니다. 본문은 일반 텍스트로 표시합니다.
+
+개인 저장소와 분리해 실험하려면 앱을 먼저 종료하고 다음처럼 전용 임시 폴더를 지정합니다.
+
+```sh
+ploc_test_dir="$(mktemp -d /private/tmp/ploc-ui.XXXXXX)"
+open .build/PlocDesktop.app --args --storage-directory "$ploc_test_dir"
+```
+
+지원하지 않는 버전은 가져오기를 거절하며 기존 데이터는 유지합니다.
+권한 오류는 파일을 다시 선택하고, 저장 오류는 디스크 여유 공간·폴더 쓰기 권한을 확인하세요.
+새 형식/손상된 DB를 자동 초기화하지 않습니다. 이 앱은 로컬 개발용 ad-hoc 서명이며,
+App Sandbox·외부 배포용 서명/notarization은 아직 검증하지 않았습니다.
+
+## 개발용 JSONL 수집 검증기
 
 실제 paginated 기록은 JSONL 복사본만 넣은 공식 조회 실험에서 메시지가 복원되지 않았습니다.
 따라서 파일의 `event_msg/item_completed`를 읽는 검증기를 추가했습니다.
@@ -32,7 +76,7 @@ python3 -m tools.codex_probe.verify_jsonl --sample tests/fixtures/paginated.json
 
 ## 준비
 
-macOS, Python 3.11 이상, `codex-cli 0.155.1`이 필요합니다. 추가 Python 패키지는 없습니다.
+macOS, Python 3.11 이상, `codex-cli 0.155.1` 또는 `0.160.0`이 필요합니다. 추가 Python 패키지는 없습니다.
 다른 CLI 버전은 호환성을 확인하기 전 실행을 거부합니다. API 키나 로그인은 필요하지 않습니다.
 
 ```sh
@@ -99,7 +143,16 @@ PLOC_RUN_INTEGRATION=1 python3 -m unittest discover -s tests -v
 
 정상·손상·미완료 입력, 동일 자료 재조회, legacy/paginated 이력,
 커서 순환·응답 제한·타임아웃·helper 종료·출력 정보 제한·symlink·격리 정책을 확인합니다.
-앱 빌드/Swift 테스트/DB migration/CI는 아직 도입하지 않았습니다.
+앱 빌드와 Swift 테스트는 위 macOS 실행 절차를 따릅니다. v1→v2 migration은 원문 BLOB을 보존하고
+transaction으로 수행합니다. 색인은 완성된 세대만 공개하며 실패 후 기존 검색·재시도를 유지합니다. CI는 아직 없습니다.
+중첩 sandbox가 SwiftPM의 홈 캐시 접근을 막는 환경에서는 다음처럼 프로젝트 안 캐시를 사용합니다.
+
+```sh
+SWIFTPM_MODULECACHE_OVERRIDE="$PWD/.build/ModuleCache" \
+CLANG_MODULE_CACHE_PATH="$PWD/.build/ModuleCache" \
+swift test --disable-sandbox --cache-path .build/SwiftPMCache \
+  --config-path .build/SwiftPMConfig --security-path .build/SwiftPMSecurity
+```
 
 ## 문제 해결
 

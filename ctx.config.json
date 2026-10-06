@@ -1,0 +1,31 @@
+{
+  "_comment": "공유 가능한 프로젝트 맥락만 docs/context에 기록한다. 개인 원문·자격증명은 수집하지 않는다.",
+  "_usage": "bash scripts/ctx.sh help",
+  "source": "docs/context/AGENT_RULES.md",
+  "git_sync": {
+    "enabled": false,
+    "auto_log": false
+  },
+  "generate": {
+    "project": {
+      "output": "docs/context/generated/project-raw.md",
+      "collect": [
+        "README.md",
+        "Package.swift",
+        "docs/*.md",
+        "Sources/**/*.swift",
+        "Sources/CSQLite/*",
+        "tools/codex_probe/*.py",
+        "tests/test_*.py",
+        "tests/PlocCoreTests/*.swift",
+        "scripts/build-macos.sh"
+      ]
+    }
+  },
+  "agent_rules": [
+    { "name": "Claude", "path": "CLAUDE.md", "enabled": true },
+    { "name": "Codex", "path": "AGENTS.md", "enabled": true },
+    { "name": "Antigravity", "path": "AGENTS.md", "enabled": true },
+    { "name": "Cursor", "path": ".cursor/rules/context.mdc", "enabled": true }
+  ]
+}

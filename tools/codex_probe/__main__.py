@@ -18,7 +18,7 @@ from .runner import isolated_environment, run_probe, sandbox_profile
 from .snapshot import ProbeError, stage_sample, verify_source
 
 
-SUPPORTED_CLI = '0.155.1'
+SUPPORTED_CLI_VERSIONS = frozenset({'0.155.1', '0.160.0'})
 
 
 def file_hash(path):
@@ -76,7 +76,9 @@ def execute(args):
             raise ProbeError('sandbox_or_version_check_failed') from None
         if version.returncode != 0:
             raise ProbeError('sandbox_or_version_check_failed')
-        if not re.fullmatch(rb'codex-cli ' + SUPPORTED_CLI.encode().replace(b'.', rb'\.') + rb'\s*', version.stdout):
+        match = re.fullmatch(rb'codex-cli ([0-9]+\.[0-9]+\.[0-9]+)\s*', version.stdout)
+        cli_version = match.group(1).decode('ascii') if match is not None else None
+        if cli_version not in SUPPORTED_CLI_VERSIONS:
             raise ProbeError('unsupported_cli_version')
         before = inventory(root)
         if args.review_dir is not None:
@@ -87,7 +89,7 @@ def execute(args):
             report = run_probe(client.request, samples, review_writer=review_writer)
         after = inventory(root)
         report['helper_exit_confirmed'] = client.process.poll() is not None
-        report['cli_version'] = SUPPORTED_CLI
+        report['cli_version'] = cli_version
         report['isolation'] = {'network': 'denied_by_macos_sandbox', 'credentials_copied': False,
                                'created_files': len(after.keys() - before.keys()),
                                'changed_files': sum(before[p] != after.get(p) for p in before)}

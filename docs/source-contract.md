@@ -34,7 +34,7 @@
 ## 지원 경계
 
 - 실행 호스트: macOS. 확인 기기 arm64, macOS 15.6.1.
-- 조회 helper: Codex CLI **0.155.1**만 실행 허용. 원본 로그를 생성한 모든 버전을 지원한다는 뜻은 아니다.
+- 조회 helper: Codex CLI **0.155.1**, **0.160.0**만 실행 허용. 원본 JSONL의 지원 버전과 별도이며, 원본 로그를 생성한 모든 버전을 지원한다는 뜻은 아니다.
 - 입력: 사용자가 명시한 Codex JSONL 파일 최대 10개. 자동 홈 탐색·인증·설정·DB 복사 없음.
 - 임시 프로필에서만 stdio app-server를 실행한다. 외부 통신·원본 쓰기를 허용하지 않는다.
 - 허용 요청: initialize, thread/list, thread/read, thread/turns/list, thread/items/list.
@@ -101,6 +101,23 @@ helper가 반환한 경로·명령 문자열·본문은 실행하지 않는다.
 | 출력·종료 회귀 | stdin backpressure 제한 시간, broken pipe 종료, symlink 무결성 검사의 회귀 테스트 추가. |
 | 실제 데스크톱 기록 | 후속 실험을 위의 실제 표본 결과에 기록. API-only 수집은 최소 계약 미달. |
 | 제품 가치 | 미검증. Swift 앱·DB·작업 묶음·규칙 엔진 미구현. |
+
+### Helper 호환성 재검증 (2026-10-07)
+
+설치 CLI `0.160.0`은 기존 단일 허용 버전 `0.155.1` 검사에서 `unsupported_cli_version`으로 거부됐다.
+파일을 수정하기 전 버전 상수만 메모리에서 바꾼 실험에서 실제 helper·OS 격리 통합 테스트 2개가 통과했다.
+인증 없는 임시 프로필과 네트워크 차단 아래 `generate-json-schema --experimental`도 성공했고,
+초기화와 목록·기록·턴·항목 조회의 기존 요청 필드가 유지됨을 확인했다.
+
+허용 목록에 `0.160.0`을 추가한 뒤 `PLOC_RUN_INTEGRATION=1 python3 -m unittest discover -s tests -q`는
+65개 모두 통과했다. 활성·아카이브 합성 기록 각각에서 userMessage 2개·agentMessage 2개,
+동일 재조회, 원본·복사본 불변, helper 종료, 임시 프로필 삭제를 확인했다.
+버전 검사 회귀 테스트는 두 허용 버전의 실제 버전 보고, 미검증 버전 거부,
+prefix·suffix·추가 stdout 거부, 버전 명령 실패 시 helper 실행 차단을 확인한다.
+
+`0.155.1`의 기존 실험 근거를 유지했으며 이번 재검증에서 해당 실행 파일을 다시 실행하지는 않았다.
+`0.160.0`의 실제 paginated 표본과 개인 기록은 검증하지 않았다. 합성 legacy 기록 통과를
+전체 원본 지원이나 P1 최종 합격으로 해석하지 않는다. 보고서의 `cli_version`은 실제로 검사한 실행 버전이다.
 
 합성 fixture의 잘못된 phase 값(`final`)은 API에서 메시지가 누락됐고, 설치 스키마의
 `final_answer`로 맞춘 뒤 응답 2개를 조회했다. 이 결과 때문에 구문상 유효한 입력이나

@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from tools.codex_probe.__main__ import execute
+from tools.codex_probe.__main__ import SUPPORTED_CLI_VERSIONS, execute
 from tools.codex_probe.runner import isolated_environment, sandbox_profile
 
 
@@ -70,6 +70,7 @@ print(json.dumps(result))
                 self.assertIn(value['type'], ('userMessage', 'agentMessage'))
             self.assertEqual(len(evidence['locators']), 4)
         self.assertEqual(report['status'], 'observed')
+        self.assertIn(report['cli_version'], SUPPORTED_CLI_VERSIONS)
         self.assertEqual(report['p1_acceptance'], 'pending_original_ui_comparison')
         self.assertTrue(report['source_files_unchanged'])
         self.assertTrue(report['copied_rollouts_unchanged'])

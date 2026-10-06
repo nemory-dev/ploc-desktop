@@ -21,3 +21,8 @@ auth.json
 
 # This directory contains authored synthetic data only.
 !tests/fixtures/*.jsonl
+
+# Rebuildable ctx-kit bundles and local work-unit history.
+docs/context/generated/
+docs/context/work-log/
+docs/context/archive/
