@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+from process_guard import allow_command, live_probe
 from tools.codex_probe.__main__ import SUPPORTED_CLI_VERSIONS, execute
 from tools.codex_probe.runner import isolated_environment, sandbox_profile
 
@@ -42,10 +43,11 @@ for label, path, mode in [('read_denied', sys.argv[1], 'r'), ('write_denied', sy
 pathlib.Path(sys.argv[3]).write_text('allowed')
 print(json.dumps(result))
 '''
-            result = subprocess.run(['/usr/bin/sandbox-exec', '-p', sandbox_profile(isolated, [source]),
-                                     sys.executable, '-c', script, str(source), str(outside), str(isolated / 'allowed')],
-                                    env=isolated_environment(isolated), cwd=isolated,
-                                    capture_output=True, text=True, timeout=10)
+            command = ['/usr/bin/sandbox-exec', '-p', sandbox_profile(isolated, [source]),
+                       sys.executable, '-c', script, str(source), str(outside), str(isolated / 'allowed')]
+            with allow_command(command):
+                result = subprocess.run(command, env=isolated_environment(isolated), cwd=isolated,
+                                        capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, 'OS isolation execution failed')
             self.assertEqual(json.loads(result.stdout), {'network_denied': True, 'read_denied': True, 'write_denied': True})
             self.assertFalse(outside.exists())
@@ -59,8 +61,9 @@ print(json.dumps(result))
                                                '01990000-0000-7000-8000-000000000002')
             archived.write_text(text)
             review_dir = Path(temporary) / 'review'
-            report = execute(argparse.Namespace(sample=[str(fixture)], archived_sample=[str(archived)],
-                                                codex='codex', timeout=15, review_dir=str(review_dir)))
+            with live_probe():
+                report = execute(argparse.Namespace(sample=[str(fixture)], archived_sample=[str(archived)],
+                                                    codex='codex', timeout=15, review_dir=str(review_dir)))
             self.assertEqual(report['review_files_written'], 2)
             evidence = json.loads((review_dir / 'sample-1.json').read_text())
             for pointer in evidence['locators']:

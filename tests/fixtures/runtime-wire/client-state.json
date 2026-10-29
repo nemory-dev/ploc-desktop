@@ -1,0 +1,57 @@
+{
+  "handshake": {
+    "protocolMajor": 1,
+    "schemaMajor": 1,
+    "serviceEpoch": "00000000-0000-0000-0000-000000000002",
+    "clientConnectionID": "00000000-0000-0000-0000-000000000009",
+    "maxPayload": 1048576,
+    "capabilities": [
+      "health",
+      "syntheticExecution",
+      "receipts",
+      "snapshots",
+      "events"
+    ]
+  },
+  "snapshot": {
+    "eventSequence": 1,
+    "storageID": "00000000-0000-0000-0000-000000000001",
+    "workspaceID": "00000000-0000-0000-0000-000000000003",
+    "revision": 1,
+    "runs": [
+      {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "generation": "00000000-0000-0000-0000-000000000006",
+        "commandID": "00000000-0000-0000-0000-000000000010",
+        "goal": "합성 작업",
+        "state": "running",
+        "outputTruncated": false
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "id": "00000000-0000-0000-0000-000000000008",
+      "scope": {
+        "storageID": "00000000-0000-0000-0000-000000000001",
+        "serviceEpoch": "00000000-0000-0000-0000-000000000002",
+        "workspaceID": "00000000-0000-0000-0000-000000000003",
+        "taskID": "00000000-0000-0000-0000-000000000004",
+        "runID": "00000000-0000-0000-0000-000000000005",
+        "runGeneration": "00000000-0000-0000-0000-000000000006",
+        "providerConnectionGeneration": "00000000-0000-0000-0000-000000000007",
+        "providerSessionID": "synthetic-thread",
+        "turnID": "synthetic-turn",
+        "wireID": 0,
+        "method": "item/commandExecution/requestApproval",
+        "targetHash": "8fa273324972063b017bfca97b6fd52133f12ad2a96a5a4a90bb5ba10dc3b5da",
+        "approvalRevision": 1
+      },
+      "detail": "printf SYNTHETIC",
+      "questions": [],
+      "canAllow": true,
+      "expiresAt": 1000000000,
+      "state": "pending"
+    }
+  ]
+}

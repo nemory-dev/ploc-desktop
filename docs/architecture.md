@@ -1,5 +1,91 @@
 # 아키텍처와 최소 데이터 모델
 
+## 실행 중심 구조 — 2026-10-18 설계 반영
+
+사용자 승인 제품 방향은 [제품 문서](product.md#현재-제품-방향--2026-10-18-사용자-확정), 단계는 [현재 로드맵](plan.md#현재-로드맵--2026-10-18)을 따른다.
+M0 뒤 M1의 `AgentTask`/`AgentRun`·제공자별 실행·Git 검토를 구현했다. 아래 전체 구조 중
+`ContextRecord`는 2026-10-20 M2에 추가했다. M3는 `ExperienceDraft`와 전달 시점의 `ExperienceUse/ExperiencePacket`을 추가했다.
+기존 원문 SQLite migration은 하지 않았다. 작업 JSON의 선택 필드로 구형 기록과 호환한다.
+
+M3는 `실제 assistant 응답 → ExperienceLearning → 미확인 초안 → 사용자 확인/수정 → ExperienceReuse → 새 실행` 흐름이다.
+Codex의 마지막 assistant 메시지와 Claude의 해당 실행 동안 추가된 정확한 세션 JSONL만 응답 출처로 쓴다.
+도구 출력·다른 세션·기각/미확인 판단을 자동 지침으로 승격하지 않는다. 지원하지 않는 기록은 근거 전용 초안이다.
+같은 canonical 프로젝트의 단어 일치 후보 최대 3개와 화면의 제외를 고정한 뒤 정확한 참고 맥락을 저장/전송한다.
+조건 불일치 피드백은 이후 단계 참고에서 제외하며, 원래 판단 수정은 버전을 증가시키고 당시 전달 스냅샷을 유지한다.
+상세 수집/검색/권한/실패 복구/평가 경계는 [M3 계약](m3-implementation.md)을 따른다. 별도 요약 호출·embedding·서버 동기화는 없다.
+M4에서는 자동 전달에 확보된 `assistantResponse`를 우선 사용하고 원시 표시 로그 해시와 선택적 `sourceResponseHash`를 함께 보존한다.
+기존 JSON은 새 선택 필드 없이 읽을 수 있다. 응답이 없으면 표시 로그로 대체하며 기존 맥락 길이 제한은 유지한다.
+`RunOutputPresentation`은 화면에서만 응답 끝의 완결된 경험 메타데이터를 분리한다. 저장된 원문·해시·전달 근거는 바꾸지 않는다.
+실행 기록은 기본으로 접고 미리보기는 24 KiB로 제한한다. 출처 확인 후 복귀는 메모리 내 입력 스냅샷이며 실행/전송을 발생시키지 않는다.
+실제 관찰과 사람 사용의 남은 검증은 [M4 파일럿](m4-validation.md)을 따른다.
+
+M5는 `ParallelWorkspaceModel → 공간별 AgentWorkspaceModel → 기존 CLI 연결` 구조다.
+Codex·Claude·통합 검토가 각각 작업 JSON/실행 상태/승인/경험을 소유하며, 기존 전역 activeRunID에 병렬 실행을 덧씌우지 않는다.
+`ParallelWorktreeManager`는 같은 committed HEAD의 detached worktree와 0600 atomic manifest를 관리한다.
+원본/각 공간/공통 Git metadata의 OS lease로 앱 내부 쓰기 경합을 차단하고, 실행·재개 전에 Git 연결·HEAD·경로를 재검증한다.
+확인된 응답·task/run·Git 지문에 대응하는 binary patch를 임시 index로 고정하고 새 통합 공간에 3-way 적용한다.
+충돌은 수동 편집/stage 후 계속하며, 중단·부분 적용은 journal/patch/이전 경로를 보존하고 새 공간에서 재시도한다.
+통합 검토는 여러 출처를 명시한 독립 `.review` 실행이다. 재개는 같은 검토 세션과 고정된 원래 근거를 유지하며 가상의 구현 run으로 연결하지 않는다.
+형제 작업 경험의 자동 공유·자동 merge/commit/삭제는 없다. checkout 격리와 OS 보안 sandbox를 구분한다.
+[M5 한도·복구·검증](m5-implementation.md)을 따른다. 기존 SQLite migration이나 새 runtime 의존성은 없다.
+
+M2는 `AgentHandoff → ContextRecord → AgentWorkspaceModel → 선택한 CLI` 흐름이다.
+목표·사용자 추가 요청·선택한 실행 출력·인증 파일을 제외한 Git 발췌를 제한된 JSON 데이터로 구성하고 저장 후 전송한다.
+검토는 새 반대 제공자 세션, 수정은 context가 가리키는 원래 구현 run의 정확한 제공자 세션을 재개한다.
+Git 상태 지문과 출처 해시를 보존하며 stale/실패/미확인 검토는 수정으로 연결하지 않는다. Claude는 사람의 응답 확인도 필요하다.
+Claude는 `ReviewSandbox`가 프로젝트/Git 메타데이터 쓰기를 차단하고, Codex는 내장 OS read-only sandbox를 사용한다.
+제공자 정책과 MCP/hooks 제한을 함께 적용하며 불일치는 실행 전에 거절한다. Codex에는 macOS sandbox를 이중 적용하지 않는다.
+검토와 구현·수정의 설정 범위는 [M2 계약](m2-implementation.md)을 따른다. 기존 작업 JSON은 선택적 필드로 호환한다.
+
+M1 흐름: `AgentWorkspaceModel → CodexSession/CodexRPCConnection` 또는 `ClaudeTerminalSession/SwiftTerm → 사용자 CLI`.
+`AgentTaskStore`는 기존 원문 DB와 별도의 0600 atomic JSON이다. 저장소 단일 작성자와 OS workspace 잠금을 유지한다.
+`RuntimePath`의 realpath 기준으로 macOS 경로 별칭/미생성 디렉터리의 잠금 정체성을 통일한다.
+새 제공자 세션 ID는 요청 전 저장하며 EOF/응답 유실은 자동 재실행하지 않는다. Codex 승인은 turn/request에 연결하고
+Claude의 승인은 원본 터미널이 소유한다. 종료는 소유 프로세스 그룹까지 확인하며 실패하면 잠금을 유지한다.
+`WorkspaceReview`는 시작 전/현재 Git 상태·diff·제한된 새 파일 내용을 읽기 전용으로 수집한다. 소유권을 자동 분류하지 않는다.
+M1은 제공자 원시 이벤트 전체 보존이나 검증 명령의 독립 실행기를 구현한 것이 아니다. 표시용 출력과 세션 ID를 보존한다.
+
+- `Project`: 사용자가 허용한 저장소 식별·지침·제공자/맥락 공유 범위. 경로 문자열만으로 프로젝트를 합치지 않는다.
+- `Workspace`: checkout 경로·기준 리비전·작업 전 변경과 실행 소유권. MVP는 공간별 실행 하나, M5는 worktree로 격리한다.
+- `Task`: 목표·최신 지시·제약·완료 기준·열린 문제. 제공자 세션과 별개이며 여러 순차 실행을 연결한다.
+- `Run`: 제공자·네이티브 세션/turn ID·공간·상태·승인 요청·관측된 결과. 제공자별 연결 모듈이 고유 프로토콜을 처리한다.
+- `ContextRecord`: 실행에 반영한 목표/지침/작업 상태/경험과 출처·버전·범위·제외 사유. 재개할 때 현재 코드와 대조한다.
+- `ExperienceDraft`: 판단·적용 조건·예외·근거·사용자 수정. 검토 상태와 사건 해결 여부를 분리하고 기존 원문 anchor를 재사용한다.
+
+새 ID는 기존 snapshot/anchor ID를 변경하지 않는다. 각 실행은 원래 제공자 이벤트를 보존하고 공통 화면 상태로 투영한다.
+공통 상태는 준비/실행/승인 대기/중단 요청/중단/성공/실패/결과 미확인으로 구분한다.
+프로세스 종료나 스트림 종료만으로 작업 성공을 판정하지 않는다. 승인 응답은 run/turn/request에 연결하며 만료된 요청에 재사용하지 않는다.
+재연결은 조회부터 시작하고 응답 유실·실행 여부 불확실 상태에서 명령/턴을 자동 재실행하지 않는다.
+중단은 이미 발생한 파일 변경의 rollback이 아니다. 검토 대상·테스트 결과는 코드 상태에 연결하고 파일 변경 시 재확인한다.
+외부/사용자 변경과 에이전트 변경이 섞이면 소유권을 추측하지 않고 표시한다.
+
+맥락 흐름: 현재 요청 → 프로젝트/작업 상태 확인 → 관련 경험 조회 → 충돌/오래된 근거 제외 → 예산 내 구성 → 실행 → 근거/상태 갱신.
+현재 코드/최신 지시를 우선 확인하고 과거 원문은 데이터로 취급한다. 맥락 조회/요약 실패 시 원문과 실행 상태를 보존한다.
+장기 기억의 서버 정본과 로컬 실행 기록/초안을 구분한다. 동기화/계정 변경/충돌 처리는 D3/D4 후속 범위다.
+로컬 관측은 상태 전이·실행/검색/요약 지연·선택/제외 수·사용량과 버전으로 제한하고 개인 본문·비밀값을 진단 로그에 넣지 않는다.
+
+연결 경로·필수 runtime 의존성은 [M0 결과](m0-runtime-validation.md)로 정한다. 먼저 모든 도구의 실행 loop를 새로 만들거나
+미래 스키마를 한 번에 migration하지 않는다. 다음 구현 단위에서 기존 원문 보존/복구와 새 사용자 상태 migration을 별도로 검증한다.
+
+## M7 원격 작업 구조 — 앱 내부 공통 엔진 우선 (2026-10-25)
+
+현재 방향은 `데스크톱 UI / Android·Kotlin 모바일(암호화 relay) → 앱 내부 RuntimeHost → 제공자 어댑터 → 로컬 workspace`다.
+향후 별도 서비스는 같은 엔진을 소유하고 데스크톱 접속만 XPC로 바꾼다. 인증서/G0.5 서비스 등록은 앱 내부 구현의 선행 조건이 아니다. [원격 설계](remote-access-design.md)와 [현재 계획](m7-r1-implementation-plan.md)의 A1~S가 정본이다.
+
+- `PlocRuntimeProtocol → Foundation`: UI/transport 없는 scope·명령/receipt·run/snapshot/event 계약.
+- `PlocRuntime → PlocCore + PlocRuntimeProtocol + PlocProcessSupport + CSQLite`: 새 `InProcessRuntimeHost` actor가 writer/별도 SQLite journal/합성 실행 수명을 소유한다. 현재는 명시한 임시 합성 root만 허용하며 개인 저장소에 활성화하지 않는다.
+- `RuntimeJournal`: receipt/run/revision/event를 한 transaction으로 저장한 뒤 GO를 허용한다. 동일 명령은 receipt 조회만 하고 재접속으로 spawn하지 않는다. 재시작 미완료는 UNKNOWN/quarantine이며 자동 실행/kill하지 않는다. 출력은 수거 후 bounded page로 조회하며 live PTY journal은 후속이다.
+- `RuntimeExecution`/`PreparedRuntimeExecution`: UI 없이 준비/GO/수거/중단하는 호스트 측 주입 경계. wire 명령에는 실행 파일/argv/env가 없다. 현재 구현은 `SyntheticRuntimeExecution`뿐이며 실제 Codex/Claude는 아직 앱이 소유한다.
+- `PlocRuntimeService → PlocRuntime`: 기존 G0 bootstrap/health 전용 동작과 G0.5 peer requirement/UID 검사·등록 보류를 유지한다. 새 엔진을 서비스에서 자동 활성화하지 않는다.
+- [A3 첫 단위](m7-a3-workspace-validation.md)는 숨김 합성 단일 작업을 RuntimeWorkspaceEngine/별도 journal schema 3·새 TerminalView/승인 projection에 연결한다. 단일 원본 import/hash/lock/호환 export만 있으며 병렬 이전·전체 gate는 미완료다. 숨김 모드의 창 닫기는 실행 유지/명시 Quit는 drain이며 일반 모드와 개인 저장소는 기존 경로를 유지한다. 앱 완전 종료·화면 잠금·잠자기는 구분하고 실기 결과를 확대하지 않는다.
+- 기기 grant/회수·암호화·중계/모바일은 R2/R3 후속이다. CLI 인증은 Mac에 남긴다. 기존 원문 DB/JSON의 migration/import는 아직 없고, 개인 데이터 전환 전에 검증한다.
+
+[R0 비교 실기](m7-r0-validation-results.md), [G0 기반](m7-r1-g0-validation.md), [G0.5 서비스 실기](m7-r1-g05-validation.md), [A1 새 구현 검증](m7-a1-inprocess-validation.md)을 구분한다. 합성 실행 성공은 제품 LTE 연결·잠금 중 지원·서비스 등록 성공을 뜻하지 않는다.
+
+---
+
+## 과거 아키텍처와 실험 이력
+
 작성일: 2026-09-23. 상태: 설계 제안. 구현·Mac 검증·실제 기록 파싱은 수행하지 않았다.
 제품 규칙은 [product.md](product.md), 검증 순서는 [plan.md](plan.md)를 기준으로 한다.
 

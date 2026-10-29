@@ -1,0 +1,104 @@
+[
+  {
+    "error": {
+      "code": "notReady",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "unsupported",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "versionMismatch",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "payloadTooLarge",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "malformed",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "handshakeRequired",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "connectionLost",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "invalidScope",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "staleEpoch",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "staleRevision",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "conflict",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "workspaceBusy",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "notFound",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "storageBlocked",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "quotaExceeded",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "accessChanged",
+      "acceptance": "uncertain"
+    }
+  },
+  {
+    "error": {
+      "code": "alreadyDecided",
+      "acceptance": "uncertain"
+    }
+  }
+]

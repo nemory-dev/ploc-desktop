@@ -73,16 +73,16 @@ struct ReviewView: View {
             }
             ToolbarItem {
                 Button(role: .destructive) { confirmDeletion = true } label: {
-                    Label("로컬 데이터 전체 삭제", systemImage: "trash")
+                    Label("가져온 기록 전체 삭제", systemImage: "trash")
                 }
                 .disabled((model.snapshots.isEmpty && !model.needsDeletionRetry) || !model.canMutate || model.isLoading)
             }
         }
-        .confirmationDialog("이 앱의 로컬 데이터를 모두 삭제할까요?", isPresented: $confirmDeletion) {
-            Button("로컬 데이터 전체 삭제", role: .destructive) { Task { await model.deleteAll() } }
+        .confirmationDialog("가져온 원문·검색 데이터를 모두 삭제할까요?", isPresented: $confirmDeletion) {
+            Button("가져온 기록 전체 삭제", role: .destructive) { Task { await model.deleteAll() } }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("저장된 모든 원문·검색 색인·근거 연결·읽던 위치를 삭제합니다. 원본 JSONL 파일은 유지됩니다. 이 작업은 되돌릴 수 없습니다.")
+            Text("가져온 원문·검색 색인·근거 연결·읽던 위치를 삭제합니다. 원본 JSONL과 작업 실행·CLI 세션 기록은 유지됩니다. 이 작업은 되돌릴 수 없습니다.")
         }
         .task { await model.start() }
         .onExitCommand {

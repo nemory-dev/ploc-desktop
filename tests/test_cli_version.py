@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import process_guard  # Install the guard even when this module is run alone.
 from tools.codex_probe import __main__ as cli
 from tools.codex_probe.snapshot import ProbeError
 

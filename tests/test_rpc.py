@@ -1,6 +1,7 @@
 import sys
 import unittest
 
+from process_guard import allow_command
 from tools.codex_probe.rpc import RPCClient
 from tools.codex_probe.snapshot import ProbeError
 
@@ -17,7 +18,9 @@ for line in sys.stdin:
 
 class RPCTests(unittest.TestCase):
     def client(self, code=HELPER, **kwargs):
-        client = RPCClient([sys.executable, '-u', '-c', code], **kwargs)
+        command = [sys.executable, '-u', '-c', code]
+        with allow_command(command):
+            client = RPCClient(command, **kwargs)
         self.addCleanup(client.close)
         return client
 

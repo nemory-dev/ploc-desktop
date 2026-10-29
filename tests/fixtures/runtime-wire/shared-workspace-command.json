@@ -1,0 +1,35 @@
+{
+  "operation": "execute",
+  "accessGeneration": "00000000-0000-0000-0000-000000000020",
+  "command": {
+    "commandID": "11111111-1111-4111-8111-111111111111",
+    "kind": "answerApproval",
+    "storageID": "00000000-0000-0000-0000-000000000001",
+    "serviceEpoch": "00000000-0000-0000-0000-000000000002",
+    "workspaceID": "00000000-0000-0000-0000-000000000003",
+    "expectedRevision": 1,
+    "runID": "00000000-0000-0000-0000-000000000005",
+    "approvalAnswer": {
+      "approvalID": "00000000-0000-0000-0000-000000000008",
+      "scope": {
+        "storageID": "00000000-0000-0000-0000-000000000001",
+        "serviceEpoch": "00000000-0000-0000-0000-000000000002",
+        "workspaceID": "00000000-0000-0000-0000-000000000003",
+        "taskID": "00000000-0000-0000-0000-000000000004",
+        "runID": "00000000-0000-0000-0000-000000000005",
+        "runGeneration": "00000000-0000-0000-0000-000000000006",
+        "providerConnectionGeneration": "00000000-0000-0000-0000-000000000007",
+        "providerSessionID": "synthetic-thread",
+        "turnID": "synthetic-turn",
+        "wireID": "질문/🧪",
+        "method": "item/tool/requestUserInput",
+        "targetHash": "8fa273324972063b017bfca97b6fd52133f12ad2a96a5a4a90bb5ba10dc3b5da",
+        "approvalRevision": 1
+      },
+      "allow": true,
+      "answers": {
+        "secret": "합성-only / 🧪"
+      }
+    }
+  }
+}

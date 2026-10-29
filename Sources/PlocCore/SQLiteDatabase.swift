@@ -56,10 +56,11 @@ final class Database: @unchecked Sendable {
             throw PlocError.storageFailure
         }
         do {
+            // Opening/schema reads also contend with another connection's commit lock.
+            sqlite3_busy_timeout(handle, 2000)
             let version = try integer("PRAGMA user_version")
             guard (0...2).contains(version) else { throw PlocError.unsupportedDatabase }
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: filePath)
-            sqlite3_busy_timeout(handle, 2000)
             try execute("PRAGMA journal_mode = DELETE")
             try execute("PRAGMA synchronous = FULL")
             try execute("PRAGMA temp_store = MEMORY")

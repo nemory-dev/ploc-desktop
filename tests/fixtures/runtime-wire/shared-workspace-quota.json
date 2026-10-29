@@ -1,0 +1,44 @@
+[
+  {
+    "runs": 63,
+    "receipts": 223,
+    "approvals": 223,
+    "approvalBytes": 229375,
+    "canStart": true
+  },
+  {
+    "runs": 64,
+    "receipts": 0,
+    "approvals": 0,
+    "approvalBytes": 0,
+    "canStart": false
+  },
+  {
+    "runs": 0,
+    "receipts": 224,
+    "approvals": 0,
+    "approvalBytes": 0,
+    "canStart": false
+  },
+  {
+    "runs": 0,
+    "receipts": 0,
+    "approvals": 224,
+    "approvalBytes": 0,
+    "canStart": false
+  },
+  {
+    "runs": 0,
+    "receipts": 0,
+    "approvals": 0,
+    "approvalBytes": 229376,
+    "canStart": false
+  },
+  {
+    "runs": 0,
+    "receipts": 255,
+    "approvals": 255,
+    "approvalBytes": 262143,
+    "canStart": false
+  }
+]

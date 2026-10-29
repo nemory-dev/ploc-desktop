@@ -170,3 +170,25 @@ private func userVersion(_ directory: URL) throws -> Int32 {
     #expect(Set(results.map(\.generation)).count == 1)
     #expect(try await other.search("확인").count == 12)
 }
+
+@Test func databaseOpeningWaitsForConcurrentWriterBeforeReadingSchemaVersion() async throws {
+    let directory = try migrationDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    _ = try Database(directory: directory)
+    let started = DispatchSemaphore(value: 0)
+    let finished = DispatchSemaphore(value: 0)
+    var reader: Task<Int, Error>?
+    try migrationSQL(directory) { writer in
+        try sql(writer, "BEGIN EXCLUSIVE")
+        defer { try? sql(writer, "ROLLBACK") }
+        reader = Task.detached {
+            defer { finished.signal() }
+            started.signal()
+            return try Database(directory: directory).integer("PRAGMA user_version")
+        }
+        started.wait()
+        #expect(finished.wait(timeout: .now() + 0.2) == .timedOut)
+        try sql(writer, "COMMIT")
+    }
+    #expect(try await reader?.value == 2)
+}
