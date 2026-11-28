@@ -1,5 +1,7 @@
 # 새 Mac 연결 작업 공간·Android LAN 공유 구현
 
+2026-10-30 후속: checkpoint `6007894` 이후 **물리 Android의 실제 LAN 합성 계측2개와 native 카메라 연결·조회·회수·재시작 OFF/정상 Quit를 확인**했다. 첫 승인 대기 정체의 원인미확정/남은 항목은 [G6 실제 결과/미수행](m7-mobile-workspace-g6-validation.md)을 따른다. 아래 G6 미실행은 G0~G5 구현 종료 당시의 기록이다.
+
 작성: 2026-10-30. [구현 계획](m7-mobile-workspace-implementation-plan.md)·[Phase0 계약](m7-mobile-workspace-phase0-contract.md)·[REMOTE-029](context/decisions.md#remote-029-새-연결-작업-공간과-android-영속-접수-조회)의 실제 구현 기록이다. **G0~G5 코드·합성 검증 완료, G6는 미실행**이다. 기존 checkout의 미커밋 변경을 보존했고 commit/push/PR을 만들지 않았다.
 
 ## 구현 범위

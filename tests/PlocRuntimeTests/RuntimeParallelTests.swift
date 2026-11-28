@@ -1,4 +1,5 @@
 import CSQLite
+import Darwin
 import Foundation
 import PlocCore
 import PlocRuntimeProtocol
@@ -6,6 +7,200 @@ import Testing
 @testable import PlocRuntime
 
 @Suite(.serialized) struct RuntimeParallelTests {
+    @Test func acceptedParallelIntegrationOutlivesTheIPCDeadlineWithoutLosingItsReceipt() async throws {
+        let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
+        let engine = try await f.open()
+        let group = try await engine.create(repository: f.repo, codexGoal: "A", claudeGoal: "B")
+        for (lane, path, provider) in [(RuntimeParallelLane.codex, group.codexPath, AgentProvider.codex), (.claude, group.claudePath, .claude)] {
+            try Data(provider.rawValue.utf8).write(to: URL(fileURLWithPath: path).appendingPathComponent(provider.rawValue + ".txt"))
+            var task = AgentTask(workspace: path, goal: "synthetic", provider: provider)
+            task.runs[0].state = .needsReview; task.runs[0].output = "synthetic evidence"
+            try await engine.host.saveWorkspaceTask(task)
+            try await engine.confirm(groupID: group.id, lane: lane, taskID: task.id, runID: task.runs[0].id)
+        }
+        let facade = RuntimeOperationsHost(parallel: engine, repositories: [:])
+        let listener = RuntimeXPCListener(host: facade, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true }))
+        defer { listener.invalidate() }
+        let client = RuntimeXPCClient(endpoint: listener.endpoint); defer { client.invalidate() }
+        let handshake = try await client.handshake(protocolMajor: RuntimeLimits.protocolMajor)
+        let scope = try await client.workspaceScope()
+        let command = RuntimeCommand(kind: .parallelOperation, storageID: scope.storageID, serviceEpoch: handshake.serviceEpoch,
+            workspaceID: scope.workspaceID, expectedRevision: scope.revision, parallelMutation: .integrate(groupID: group.id))
+        let gate = try ParallelGitReadGate(repository: f.repo)
+        do {
+            let accepted = try await client.execute(command)
+            #expect(accepted.delivery == .dispatching && accepted.groupID == group.id)
+            try await gate.waitUntilHeld()
+            #expect(try await client.queryReceipt(command.commandID) == accepted)
+            #expect(try await client.execute(command) == accepted)
+            var changed = command; changed.parallelMutation = .rebuild(groupID: group.id)
+            await #expect(throws: RuntimeFailure.conflict) { try await client.execute(changed) }
+            var competing = command; competing.commandID = UUID()
+            competing.expectedRevision = try await client.workspaceScope().revision
+            await #expect(throws: RuntimeFailure.workspaceBusy) { try await client.execute(competing) }
+            await #expect(throws: RuntimeFailure.notFound) { try await client.queryReceipt(competing.commandID) }
+            await #expect(throws: RuntimeFailure.workspaceBusy) { try await facade.suspendForArchive() }
+            try await Task.sleep(for: .milliseconds(3_100))
+            #expect(try await client.queryReceipt(command.commandID) == accepted)
+            #expect(try await client.health().state == .ready)
+            #expect(try await client.workspaceState(.single).busy)
+            #expect(try await engine.groups().first?.integrationPath == nil)
+            // Shutdown cannot release the writer before Git and receipt settlement finish.
+            #expect(await engine.shutdown() == false)
+            try gate.release()
+            let completed = try await f.settled(facade, commandID: command.commandID)
+            #expect(completed.delivery == .observed)
+            #expect(completed.acceptedRevision == accepted.acceptedRevision && completed.eventSequence > accepted.eventSequence)
+            let integrated = try #require(try await engine.groups().first)
+            #expect(integrated.state == .needsReview && integrated.snapshots.count == 2)
+            let path = try #require(integrated.integrationPath)
+            #expect(try String(contentsOfFile: path + "/codex.txt", encoding: .utf8) == "codex")
+            #expect(try String(contentsOfFile: path + "/claude.txt", encoding: .utf8) == "claude")
+            #expect(await engine.shutdown())
+        } catch {
+            try gate.release()
+            _ = try? await f.settled(facade, commandID: command.commandID)
+            _ = await engine.shutdown()
+            throw error
+        }
+    }
+    @Test func cancelledParallelWaiterKeepsAcceptedWorkQueryableAfterReconnect() async throws {
+        let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
+        let engine = try await f.open(); let repositoryID = UUID()
+        let facade = RuntimeOperationsHost(parallel: engine, repositories: [repositoryID: f.repo])
+        let listener = RuntimeXPCListener(host: facade, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true }))
+        defer { listener.invalidate() }
+        let transport = RuntimeXPCClient(endpoint: listener.endpoint); defer { transport.invalidate() }
+        let client = RuntimeWorkspaceClient(host: transport)
+        let gate = try ParallelGitReadGate(repository: f.repo)
+        let waiter = Task { try await client.performParallel(.create(repositoryID: repositoryID, codexGoal: "A", claudeGoal: "B")) }
+        do {
+            try await gate.waitUntilHeld()
+            let id = try #require(await client.lastCommandID)
+            let accepted = try await transport.queryReceipt(id)
+            #expect(accepted.delivery == .dispatching)
+            waiter.cancel()
+            switch await waiter.result {
+            case .success: Issue.record("A cancelled completion waiter must not report acceptance as success")
+            case .failure(let error):
+                let failure = try #require(error as? RuntimeWorkspaceCommandFailure)
+                #expect(failure.commandID == id && failure.failure == nil)
+            }
+            transport.invalidate()
+            let reconnected = RuntimeXPCClient(endpoint: listener.endpoint); defer { reconnected.invalidate() }
+            _ = try await reconnected.handshake(protocolMajor: RuntimeLimits.protocolMajor)
+            #expect(try await reconnected.queryReceipt(id) == accepted)
+            await #expect(throws: RuntimeFailure.workspaceBusy) { try await facade.suspendForArchive() }
+            try gate.release()
+            #expect(try await f.settled(reconnected, commandID: id).delivery == .observed)
+            #expect(try await engine.groups().map(\.id) == [id])
+            #expect(try await reconnected.events(after: 0).events.filter { $0.kind == .commandAccepted }.count == 1)
+            #expect(await engine.shutdown())
+        } catch {
+            waiter.cancel(); try gate.release()
+            _ = await waiter.result
+            if let id = await client.lastCommandID { _ = try? await f.settled(facade, commandID: id) }
+            _ = await engine.shutdown()
+            throw error
+        }
+    }
+    @Test func localParallelExecutionCancellationStillStopsGitInsteadOfOnlyItsWaiter() async throws {
+        let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
+        let engine = try await f.open(); let repositoryID = UUID()
+        let facade = RuntimeOperationsHost(parallel: engine, repositories: [repositoryID: f.repo])
+        let scope = try await facade.workspaceScope()
+        let command = RuntimeCommand(kind: .parallelOperation, storageID: scope.storageID, serviceEpoch: scope.serviceEpoch,
+            workspaceID: scope.workspaceID, expectedRevision: scope.revision,
+            parallelMutation: .create(repositoryID: repositoryID, codexGoal: "A", claudeGoal: "B"))
+        let gate = try ParallelGitReadGate(repository: f.repo)
+        let execution = Task { try await facade.execute(command) }
+        do {
+            try await gate.waitUntilHeld()
+            #expect(try await facade.queryReceipt(command.commandID).delivery == .dispatching)
+            execution.cancel()
+            try gate.release()
+            switch await execution.result {
+            case .success: Issue.record("Local execute cancellation must stop the owned Git operation")
+            case .failure(let error): #expect(error is CancellationError)
+            }
+            #expect(try await facade.queryReceipt(command.commandID).delivery == .unknown)
+            #expect(try await engine.groups().isEmpty)
+            #expect(await engine.shutdown())
+        } catch {
+            execution.cancel(); try gate.release(); _ = await execution.result
+            _ = await engine.shutdown()
+            throw error
+        }
+    }
+    @Test(arguments: [false, true]) func parallelCompletionFailureRetainsItsOriginalCodeAndCommandID(useXPC: Bool) async throws {
+        let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
+        let engine = try await f.open(); let repositoryID = UUID()
+        let facade = RuntimeOperationsHost(parallel: engine, repositories: [repositoryID: f.repo])
+        let listener = useXPC ? RuntimeXPCListener(host: facade, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true })) : nil
+        defer { listener?.invalidate() }
+        let transport = listener.map { RuntimeXPCClient(endpoint: $0.endpoint) }; defer { transport?.invalidate() }
+        let client = RuntimeWorkspaceClient(host: transport.map { $0 as any RuntimeHost } ?? facade)
+        // Git completes, but the final receipt cannot be marked observed.
+        try f.sql("CREATE TRIGGER reject_observed BEFORE UPDATE ON operation_receipts WHEN json_extract(CAST(NEW.payload AS TEXT),'$.delivery')='observed' BEGIN SELECT RAISE(ABORT,'synthetic'); END")
+        do {
+            _ = try await client.performParallel(.create(repositoryID: repositoryID, codexGoal: "A", claudeGoal: "B"))
+            Issue.record("Receipt settlement failure must not become successful completion")
+        } catch let error as RuntimeWorkspaceCommandFailure {
+            #expect(error.failure == .storageBlocked)
+            #expect(await client.lastCommandID == error.commandID)
+        }
+        let id = try #require(await client.lastCommandID)
+        let receipt = try await f.settled(facade, commandID: id)
+        #expect(receipt.delivery == .unknown && receipt.failure == .storageBlocked)
+        #expect(try await engine.groups().map(\.id) == [id])
+        #expect(await engine.shutdown())
+        try f.sql("DROP TRIGGER reject_observed")
+        let reopened = try await f.open()
+        #expect(try await reopened.host.queryReceipt(id) == receipt)
+        #expect(try await reopened.groups().map(\.id) == [id])
+        #expect(await reopened.shutdown())
+    }
+    @Test func unwritableParallelSettlementFailsTheWaiterAndRecoversAsUnknownWithoutReplay() async throws {
+        let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
+        let engine = try await f.open(); let repositoryID = UUID()
+        let facade = RuntimeOperationsHost(parallel: engine, repositories: [repositoryID: f.repo])
+        let listener = RuntimeXPCListener(host: facade, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true }))
+        defer { listener.invalidate() }
+        let transport = RuntimeXPCClient(endpoint: listener.endpoint); defer { transport.invalidate() }
+        let client = RuntimeWorkspaceClient(host: transport)
+        let before = try await facade.workspaceScope()
+        try f.sql("CREATE TRIGGER reject_settlement BEFORE UPDATE ON operation_receipts BEGIN SELECT RAISE(ABORT,'synthetic'); END")
+        do {
+            _ = try await client.performParallel(.create(repositoryID: repositoryID, codexGoal: "A", claudeGoal: "B"))
+            Issue.record("Unwritable settlement must not return a successful receipt")
+        } catch let error as RuntimeWorkspaceCommandFailure {
+            #expect(error.failure == .storageBlocked)
+            #expect(await client.lastCommandID == error.commandID)
+        }
+        let id = try #require(await client.lastCommandID)
+        let receipt = try await transport.queryReceipt(id)
+        #expect(receipt.delivery == .dispatching && receipt.failure == nil)
+        #expect(try await transport.health().state == .storageBlocked)
+        var drained = false
+        for _ in 0..<500 {
+            if await engine.shutdown() { drained = true; break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(drained)
+        try f.sql("DROP TRIGGER reject_settlement")
+        let reopened = try await f.open()
+        let next = RuntimeOperationsHost(parallel: reopened, repositories: [repositoryID: f.repo])
+        let uncertain = try await next.queryReceipt(id)
+        #expect(uncertain.delivery == .unknown && uncertain.failure == nil)
+        #expect(uncertain.acceptedRevision == receipt.acceptedRevision)
+        let original = RuntimeCommand(commandID: id, kind: .parallelOperation, storageID: before.storageID,
+            serviceEpoch: before.serviceEpoch, workspaceID: before.workspaceID, expectedRevision: before.revision,
+            parallelMutation: .create(repositoryID: repositoryID, codexGoal: "A", claudeGoal: "B"))
+        #expect(try await next.execute(original) == uncertain)
+        #expect(try await reopened.groups().map(\.id) == [id])
+        #expect(try await next.events(after: 0).events.filter { $0.kind == .commandAccepted }.count == 1)
+        #expect(await reopened.shutdown())
+    }
     @Test func partialRollbackKeepsIncompleteMarkerAndBothRuntimeFacadesAvailable() async throws {
         let f = try await ParallelEngineFixture(); defer { f.runtime.remove() }
         let s = try await OperationsFixture(); defer { s.runtime.remove() }
@@ -171,6 +366,8 @@ import Testing
         // Git succeeds; receipt settlement fails. The durable intent prevents any replay.
         try f.sql("CREATE TRIGGER reject_settle BEFORE UPDATE ON operation_receipts WHEN json_extract(CAST(NEW.payload AS TEXT),'$.delivery')='observed' BEGIN SELECT RAISE(ABORT,'synthetic'); END")
         await #expect(throws: RuntimeFailure.storageBlocked) { try await next.execute(integrate) }
+        let failed = try await f.settled(next, commandID: integrate.commandID)
+        #expect(failed.delivery == .unknown && failed.failure == .storageBlocked)
         let integrated = try #require(try await reopened.groups().first)
         #expect(integrated.state == .needsReview)
         let uncertain = try await next.execute(integrate)
@@ -195,7 +392,9 @@ import Testing
             defer { listener.invalidate() }
             let client = RuntimeXPCClient(endpoint: listener.endpoint); defer { client.invalidate() }
             _ = try await client.handshake(protocolMajor: RuntimeLimits.protocolMajor)
-            let receipt = try await client.execute(command)
+            let accepted = try await client.execute(command)
+            #expect(accepted.delivery == .dispatching)
+            let receipt = try await f.settled(client, commandID: command.commandID)
             #expect(receipt.delivery == .observed)
             let groupID = try await engine.groups().first?.id
             #expect(receipt.groupID == groupID)
@@ -511,11 +710,57 @@ private struct ParallelEngineFixture {
             try await Task.sleep(for: .milliseconds(10))
         }; throw RuntimeFailure.notReady
     }
+    func settled(_ host: any RuntimeHost, commandID: UUID) async throws -> RuntimeReceipt {
+        for _ in 0..<500 {
+            let receipt = try await host.queryReceipt(commandID)
+            if receipt.delivery != .dispatching { return receipt }
+            try await Task.sleep(for: .milliseconds(10))
+        }; throw RuntimeFailure.notReady
+    }
     func sql(_ sql: String) throws {
         var db: OpaquePointer?; guard sqlite3_open(store.appendingPathComponent("runtime.sqlite").path, &db) == SQLITE_OK else { throw RuntimeFailure.storageBlocked }
         defer { sqlite3_close(db) }
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw RuntimeFailure.storageBlocked }
     }
+}
+
+/// A real Git config include blocks until the test closes its FIFO writer.
+/// There is no timer that can release the operation before the assertions run.
+private final class ParallelGitReadGate {
+    private let config: URL
+    private let original: Data
+    private let fifo: URL
+    private var writer: Int32 = -1
+    private var released = false
+    init(repository: URL) throws {
+        config = repository.appendingPathComponent(".git/config")
+        original = try Data(contentsOf: config)
+        fifo = repository.deletingLastPathComponent().appendingPathComponent("git-read-gate-" + UUID().uuidString)
+        guard mkfifo(fifo.path, 0o600) == 0 else { throw RuntimeFailure.notReady }
+        let path = fifo.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        var value = original; value.append(Data("\n[include]\n\tpath = \"\(path)\"\n".utf8))
+        try value.write(to: config, options: .atomic)
+    }
+    func waitUntilHeld() async throws {
+        for _ in 0..<500 {
+            writer = open(fifo.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
+            if writer >= 0 { return }
+            guard errno == ENXIO else { throw RuntimeFailure.notReady }
+            try await Task.sleep(for: .milliseconds(10))
+        }; throw RuntimeFailure.notReady
+    }
+    func release() throws {
+        guard !released else { return }
+        try original.write(to: config, options: .atomic)
+        if writer < 0 { writer = open(fifo.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC) }
+        if writer >= 0 {
+            guard close(writer) == 0 else { throw RuntimeFailure.notReady }
+            writer = -1
+        }
+        guard unlink(fifo.path) == 0 else { throw RuntimeFailure.notReady }
+        released = true
+    }
+    deinit { try? release() }
 }
 
 private struct ParallelDelayedExecution: RuntimeExecution {

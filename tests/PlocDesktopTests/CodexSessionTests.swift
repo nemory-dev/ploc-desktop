@@ -58,46 +58,76 @@ for line in sys.stdin:
     }
 }
 
-@Test(arguments: [0, 1, 2]) @MainActor func codexKeepsBurstOutputWhenConsumerIsSlowerThanPipe(_ consumer: Int) async throws {
+// Backpressure is exercised on the pipe buffer with a suspending consumer. Blocking
+// MainActor per token makes unrelated AppKit tests pay this test's synthetic delay.
+@Test(arguments: [0, 1, 2]) func codexKeepsBurstOutputWhenConsumerIsSlowerThanPipe(_ consumer: Int) async throws {
+    let buffer = RPCOutputBuffer()
+    let expected = (0..<500).map { Data("BURST_\(consumer)_TOKEN_\($0)".utf8) }
+    // Queue the entire burst before consumption: more than 32 chunks must survive
+    // even when readiness notifications have coalesced to a single wakeup.
+    for data in expected { #expect(buffer.append(data)) }
+    var received: [Data] = []
+    for data in buffer.take() {
+        received.append(data)
+        try await Task.sleep(for: .milliseconds(2))
+        buffer.release(data.count)
+    }
+    #expect(received == expected)
+    #expect(buffer.take().isEmpty)
+}
+
+@Test func codexOutputBudgetIncludesTakenChunksUntilParsingReleasesThem() {
+    let buffer = RPCOutputBuffer()
+    let bytes = Data(repeating: 65, count: 12 * 1_024 * 1_024 - 256)
+    #expect(buffer.append(bytes))
+    let batch = buffer.take()
+    #expect(batch == [bytes])
+    #expect(!buffer.append(Data([66])))
+    for data in batch { buffer.release(data.count) }
+    #expect(buffer.append(Data([66])))
+    for data in buffer.take() { buffer.release(data.count) }
+}
+
+@Test(arguments: [0, 1, 2]) @MainActor func codexDeliversOrderedBurstBeforeApprovalAndCompletion(_ consumer: Int) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let script = fakeCodex.replacingOccurrences(of: "import json,sys", with: "import json,sys,time")
         .replacingOccurrences(of: "send({'id':77,'method':", with: """
     for n in range(500):
-       send({'method':'item/agentMessage/delta','params':{'threadId':'owned-thread','turnId':'turn-1','delta':'BURST_TOKEN'}})
+       send({'method':'item/agentMessage/delta','params':{'threadId':'owned-thread','turnId':'turn-1','delta':'BURST_TOKEN_'+str(n)+'\\n'}})
        time.sleep(0.0003)
       send({'id':77,'method':
     """)
-    let executable = root.appendingPathComponent("burst-codex")
+        .replacingOccurrences(of: "'status':'completed'}}})", with: "'status':'completed'}}});sys.exit(0)")
+    let executable = root.appendingPathComponent("burst-codex-\(consumer)")
     try Data(script.utf8).write(to: executable)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
     try await withFixtureExecutables([executable]) {
         let session = CodexSession()
-        var output = "", failure: String?
-        var blocked: TimeInterval = 0
-        let started = Date()
-        session.onOutput = { text in
-            output += text
-            let before = Date()
-            Thread.sleep(forTimeInterval: 0.002)
-            blocked += Date().timeIntervalSince(before)
-        }
+        var output = "", assistant = "", failure: String?, outcome: AgentTurnOutcome?
+        session.onOutput = { output += $0 }
+        session.onAssistantText = { assistant += $0 }
         session.onFailure = { failure = $0 }
-        try await session.start(executable: executable, directory: root, environment: [:], sessionID: nil, prompt: "synthetic")
-        let waiting = Date()
-        do { try await codexWait { failure != nil || !session.requests.isEmpty } }
-        catch {
-            print("BURST timeout count=\(output.components(separatedBy: "BURST_TOKEN").count - 1) blocked=\(blocked) waiting=\(Date().timeIntervalSince(waiting)) total=\(Date().timeIntervalSince(started)) failure=\(failure ?? "none")")
-            // Diagnostic only: observe whether the original response subsequently drains intact.
-            try? await codexWait { failure != nil || !session.requests.isEmpty }
-            print("BURST later count=\(output.components(separatedBy: "BURST_TOKEN").count - 1) approval=\(!session.requests.isEmpty) failure=\(failure ?? "none")")
+        session.onFinish = { outcome = $0 }
+        do {
+            try await session.start(executable: executable, directory: root, environment: [:], sessionID: nil, prompt: "synthetic")
+            try await codexWait { failure != nil || !session.requests.isEmpty }
+            #expect(failure == nil)
+            let expected = (0..<500).map { "BURST_TOKEN_\($0)\n" }.joined()
+            #expect(output == expected)
+            #expect(assistant == expected)
+            let request = try #require(session.requests.first)
+            try session.respond(id: request.id, allow: false)
+            try await codexWait { failure != nil || outcome != nil }
+            #expect(failure == nil)
+            #expect(outcome == .completed)
+            #expect(assistant == expected + "decline")
+            #expect(output.hasPrefix(expected))
+        } catch {
             _ = await session.close()
             throw error
         }
-        print("BURST passed count=\(output.components(separatedBy: "BURST_TOKEN").count - 1) blocked=\(blocked) waiting=\(Date().timeIntervalSince(waiting)) total=\(Date().timeIntervalSince(started))")
-        #expect(failure == nil)
-        #expect(output.components(separatedBy: "BURST_TOKEN").count - 1 == 500)
         #expect(await session.close())
     }
 }

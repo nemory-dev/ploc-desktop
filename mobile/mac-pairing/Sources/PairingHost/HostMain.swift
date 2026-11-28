@@ -81,7 +81,7 @@ import SwiftUI
         umask(0o077)
         do {
             let arguments = Array(CommandLine.arguments.dropFirst())
-            if arguments.contains("--connected-synthetic") {
+            if arguments.contains("--connected-synthetic") || arguments.contains("--physical-device-synthetic") {
                 try await ConnectedSyntheticHarness.run(arguments: arguments)
                 return
             }

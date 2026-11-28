@@ -238,6 +238,7 @@ private final class Pending: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Data, any Error>?
     private var result: Result<Data, any Error>?
+    var isPending: Bool { lock.withLock { result == nil && continuation != nil } }
     func install(_ continuation: CheckedContinuation<Data, any Error>) -> Bool {
         lock.lock()
         if let result { lock.unlock(); continuation.resume(with: result); return false }
@@ -285,16 +286,20 @@ final class SpikeClient: @unchecked Sendable {
         let bytes: Data = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard pending.install(continuation) else { return }
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { pending.finish(.failure(RuntimeFailure.connectionLost)) }
-                guard let proxy = connection.remoteObjectProxyWithErrorHandler({ _ in
-                    pending.finish(.failure(RuntimeFailure.connectionLost))
-                }) as? SpikeRPC else { pending.finish(.failure(RuntimeFailure.connectionLost)); return }
-                proxy.request(Data(operation.utf8)) { data in
-                    onReply()
-                    guard self.connection.effectiveUserIdentifier == self.expectedUID else {
-                        pending.finish(.failure(RuntimeFailure.connectionLost)); return
+                let queue = DispatchQueue.global(qos: .userInitiated)
+                queue.asyncAfter(deadline: .now() + timeout) { pending.finish(.failure(RuntimeFailure.connectionLost)) }
+                queue.async { [self] in
+                    guard pending.isPending else { return }
+                    guard let proxy = connection.remoteObjectProxyWithErrorHandler({ _ in
+                        pending.finish(.failure(RuntimeFailure.connectionLost))
+                    }) as? SpikeRPC else { pending.finish(.failure(RuntimeFailure.connectionLost)); return }
+                    proxy.request(Data(operation.utf8)) { data in
+                        onReply()
+                        guard self.connection.effectiveUserIdentifier == self.expectedUID else {
+                            pending.finish(.failure(RuntimeFailure.connectionLost)); return
+                        }
+                        pending.finish(.success(data))
                     }
-                    pending.finish(.success(data))
                 }
             }
         } onCancel: { pending.finish(.failure(CancellationError())) }

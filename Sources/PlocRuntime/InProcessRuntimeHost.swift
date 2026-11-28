@@ -170,8 +170,8 @@ public actor InProcessRuntimeHost: RuntimeHost {
         if let receipt = inspected.receipt { return receipt }
         return try mutate { try journal.acceptOperation(command, hash: inspected.hash, target: groupID, groupID: groupID, dispatching: true) }
     }
-    func settleOperation(_ id: UUID, delivery: RuntimeReceipt.Delivery) throws -> RuntimeReceipt {
-        try mutate { try journal.settleOperation(id, delivery: delivery) }
+    func settleOperation(_ id: UUID, delivery: RuntimeReceipt.Delivery, failure: RuntimeFailure? = nil) throws -> RuntimeReceipt {
+        try mutate { try journal.settleOperation(id, delivery: delivery, failure: failure) }
     }
     func parallelConfirmation(_ key: String) throws -> Data? { try read { try journal.parallelConfirmation(key) } }
     func saveParallelConfirmation(_ key: String, value: Data) throws {

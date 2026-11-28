@@ -64,7 +64,7 @@ final class AgentWorkspaceModel: ObservableObject {
     private var runtimeEventCursor: UInt64 = 0
     private var runtimeOutputCursor: UInt64 = 0
     private var runtimeOutputBytes: [UUID: Data] = [:]
-    private var runtimeOutputReading = false
+    private var runtimeRefreshTask: Task<Void, Error>?
     private let store: AgentTaskStore
     let recordFileURL: URL
     private let lockDirectory: URL
@@ -109,26 +109,56 @@ final class AgentWorkspaceModel: ObservableObject {
     }
     func reconnectRuntimeProjection() async throws { try await refreshRuntime(); observeRuntime() }
     func refreshRuntime() async throws {
+        // Observation and explicit actions can refresh together. Each caller needs a complete,
+        // fresh projection, not an early return while another caller is still reading output.
+        while let pending = runtimeRefreshTask {
+            _ = await pending.result
+            try Task.checkCancellation()
+        }
+        try Task.checkCancellation()
         guard let runtimeClient else { throw RuntimeFailure.notReady }
+        let refresh = Task {
+            defer { runtimeRefreshTask = nil }
+            try await readRuntimeProjection(runtimeClient)
+        }
+        runtimeRefreshTask = refresh
+        try await withTaskCancellationHandler {
+            try await refresh.value
+        } onCancel: {
+            refresh.cancel()
+        }
+    }
+    private func readRuntimeProjection(_ runtimeClient: RuntimeWorkspaceClient) async throws {
         let state: RuntimeClientWorkspaceState
         do { state = try await runtimeClient.state() }
         catch RuntimeFailure.staleRevision where loaded { return } // A concurrent commit invalidates the entire partial read.
+        let outputStatuses = Dictionary(uniqueKeysWithValues: state.snapshot.runs.compactMap { run in run.outputStatus.map { (run.id, $0) } })
+        let approvals = (state.snapshot.approvals ?? []).filter { $0.state == .pending }
+        for (id, status) in outputStatuses where status.coverage == .purged { runtimeOutputBytes.removeValue(forKey: id) }
+        let newlyPurged = outputStatuses.filter { $0.value.coverage == .purged && runtimeOutputStatuses[$0.key]?.coverage != .purged }
+        if !newlyPurged.isEmpty {
+            // A known erasure must revoke displayed copies even if subsequent event reads fail.
+            tasks = state.tasks; activeRunID = state.activeRunID
+            runtimeOutputStatuses = outputStatuses
+            runtimeApprovals.removeAll { newlyPurged[$0.scope.runID] != nil }
+            for id in newlyPurged.keys { onRuntimeOutputPurged?(id) }
+        }
+        try await refreshRuntimeOutput(runtimeClient.host, runID: state.activeRunID, through: state.snapshot.eventSequence)
+        try Task.checkCancellation()
+        // Keep the per-refresh page budget; a pending approval waits for the next read if needed.
+        guard approvals.isEmpty || runtimeOutputCursor >= state.snapshot.eventSequence else { return }
+        // Publish approval controls only after their preceding output has been read. No await
+        // separates the task/output/approval updates. Except for erasure, failed reads keep the prior projection.
         tasks = state.tasks; activeRunID = state.activeRunID
-        let previousOutputStatuses = runtimeOutputStatuses
-        runtimeOutputStatuses = Dictionary(uniqueKeysWithValues: state.snapshot.runs.compactMap { run in run.outputStatus.map { (run.id, $0) } })
-        for (id, status) in runtimeOutputStatuses where status.coverage == .purged && previousOutputStatuses[id]?.coverage != .purged {
-            onRuntimeOutputPurged?(id)
-        }
-        for (id, status) in runtimeOutputStatuses where status.coverage == .purged { runtimeOutputBytes.removeValue(forKey: id) }
-        runtimeApprovals = (state.snapshot.approvals ?? []).filter { $0.state == .pending }
-        for approval in runtimeApprovals {
-            update(approval.scope.runID) { $0.state = .awaitingApproval }
-        }
-        try await refreshRuntimeOutput(runtimeClient.host)
         if let id = activeRunID, let bytes = runtimeOutputBytes[id] {
             update(id) { $0.output = String(decoding: bytes, as: UTF8.self) }
         }
         runtimeOutputBytes = runtimeOutputBytes.filter { $0.key == activeRunID }
+        runtimeOutputStatuses = outputStatuses
+        for approval in approvals {
+            update(approval.scope.runID) { $0.state = .awaitingApproval }
+        }
+        runtimeApprovals = approvals
         storageHealthy = state.healthy && state.error == nil
         storageIssue = storageHealthy ? nil : .write
         if let error = state.error { errorMessage = error; storageHealthy = false }
@@ -143,14 +173,12 @@ final class AgentWorkspaceModel: ObservableObject {
             if runtimeTerminal === terminal, activeRunID != terminal.runID { await detachRuntimeTerminal() }
         }
     }
-    private func refreshRuntimeOutput(_ engine: any RuntimeHost) async throws {
-        guard !runtimeOutputReading else { return }
-        runtimeOutputReading = true
-        defer { runtimeOutputReading = false }
+    private func refreshRuntimeOutput(_ engine: any RuntimeHost, runID: UUID?, through sequence: UInt64) async throws {
         // Bounded UI cache only. Raw durable bytes and the authoritative final output remain in the engine.
         for _ in 0..<4 {
+            guard runtimeOutputCursor < sequence else { break }
             let page = try await engine.events(after: runtimeOutputCursor)
-            for event in page.events where event.runID == activeRunID {
+            for event in page.events where event.sequence <= sequence && event.runID == runID {
                 if event.outputCoverage == .purged { runtimeOutputBytes.removeValue(forKey: event.runID) }
                 guard let bytes = event.bytes else { continue }
                 runtimeOutputBytes[event.runID, default: Data()].append(bytes)
@@ -158,7 +186,8 @@ final class AgentWorkspaceModel: ObservableObject {
                     runtimeOutputBytes[event.runID]?.removeFirst(count - 1_048_576)
                 }
             }
-            runtimeOutputCursor = page.nextSequence
+            // A newer run can start while the event request is suspended. Leave its bytes unread.
+            runtimeOutputCursor = min(page.nextSequence, sequence)
             if !page.hasMore { break }
         }
     }

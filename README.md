@@ -119,6 +119,46 @@ worktree는 파일 작업 공간의 분리이며 OS 권한·Git 공통 metadata�
 현재는 작업 공간 사이의 경험 자동 공유, 자동 commit/merge/원본 반영/공간 삭제를 제공하지 않습니다.
 submodule·외부 Git filter·사용자 merge driver 등 지원하지 않는 설정은 실행 전에 거절합니다. 상세 한도·복구는 [M5 계약](docs/m5-implementation.md)을 따릅니다.
 
+### 같은 입력으로 비교 검토
+
+상단 **비교 검토**에서 Git 폴더와 커밋을 확인하고 파일·질문·검토 기준을 지정합니다.
+파일은 커밋의 일반 UTF-8 파일 1~32개, 파일당 16 KiB·합계 64 KiB 이내입니다.
+미커밋 변경은 포함하지 않으며, 선택 밖 호출자·테스트까지 검토했다고 해석하지 않습니다.
+참고 규칙도 직접 선택한 커밋 파일만 포함합니다. **전송할 내용 미리보기**에서 정확한 공통 본문과 요청 모델·effort를 확인할 수 있습니다.
+
+**현재 설치 CLI의 실제 비교 실행은 차단되어 있습니다.** 두 제공자의 도구 0개·자동 지침 차단·선택 설정·실행 위치/envelope 사전 증거가 아직 없습니다.
+현재 검증 범위는 무모델 합성 실행·저장·화면입니다. 기존 작업 실행의 CLI 설정을 이 비교의 지원 증거로 쓰지 않습니다.
+설치 CLI 검증과 실제 자료 전송·비용 사용은 별도 승인 단계입니다.
+
+저장된 결과는 후보별 원래 순서 또는 인용 위치순으로 읽습니다. 후보별 읽던 위치는 앱 실행 중 영역/기록을 오가도 유지합니다.
+`⌥1`/`⌥2`로 후보를 전환하거나 넓은 창의 후보 열에 포커스를 옮깁니다. 텍스트 편집 중에는 적용하지 않습니다.
+인용은 저장 입력만 열며 이전/다음 이동, 줄 번호, 발췌 차이, 파일 전체 보기와 높이 조절을 제공합니다.
+원문에서 `⌘F`로 찾기 막대를 열고 이전/다음 일치 위치로 이동합니다. 원문은 plain text이며 URL이나 명령을 자동 실행하지 않습니다.
+
+인용 일치나 같은 위치는 주장의 진실성·두 후보의 합의를 뜻하지 않습니다.
+사람 판단은 이유·정확한 주장 대상·출력 hash·당시 변경 관측과 함께 이력으로 남으며 코드 수정으로 이어지지 않습니다.
+결과 1/2개는 일부 채택/기각/보류만, 프로세스 부재가 확인된 UNKNOWN은 보류만 가능합니다.
+저장 근거가 손상되면 새 판단을 막습니다. 저장/접수 미확인은 같은 ID 조회와 **저장만 재시도**로 확인하며 모델을 재호출하지 않습니다.
+실행 중 앱 종료는 직접 소유한 두 후보의 중단과 저장을 모두 확인하고, 확인되지 않으면 앱을 유지합니다.
+
+비교는 지정 저장소의 `Comparisons/` sidecar에 보존합니다. 기존 SQLite·작업 journal·원본 Git 파일을 가져오거나 변경하지 않습니다.
+자동 삭제는 없으며 상한 도달 시 새 비교를 차단합니다. 롤백 시 이 폴더를 보존하고 비교 owner/화면 연결만 제외할 수 있습니다.
+
+개인 데이터 없이 읽기 전용 화면을 확인하려면 앱을 종료한 뒤 다음 명령을 실행합니다.
+fixture는 비어 있는 private `/private/tmp/ploc-comparison-ui.*`만 허용하며 기존 경로에 덮어쓰지 않습니다.
+
+```sh
+ploc_comparison_test_dir="$(mktemp -d /private/tmp/ploc-comparison-ui.XXXXXX)"
+PLOC_UI_EXPORT=1 PLOC_COMPARISON_UI_ROOT="$ploc_comparison_test_dir" \
+  swift test --filter nativeReadOnlyFixture
+open .build/PlocDesktop.app --args --storage-directory "$ploc_comparison_test_dir" --comparison-read-only
+```
+
+fixture에는 정상/결과 1개/UNKNOWN/형식 위반과 긴 원문·판단 이력이 있습니다.
+`--comparison-read-only`는 입력 준비·실행·새 판단·현재 원본 관측과 일반 작업 owner 자동 로딩을 건너뜁니다.
+합성 큰 글씨 검증은 같은 읽기 전용 실행에 `--comparison-ui-large-text`를 추가합니다(본문 14→28pt, 코드 13→26pt). OS 설정은 바꾸지 않습니다.
+실제 결과·미검증 범위는 [비교 검증 기록](docs/happy-comparison-validation.md)을 따릅니다.
+
 ### 저장된 기록 검색
 
 1. `JSONL 기록 가져오기`에서 `tests/fixtures/paginated.jsonl`을 선택합니다.

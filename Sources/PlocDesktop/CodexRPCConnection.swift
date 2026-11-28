@@ -2,17 +2,26 @@ import Foundation
 import PlocCore
 
 /// Bounds pending pipe data including an allowance for each queued Data object's overhead.
-/// readabilityHandler produces on a background queue; the main actor releases after parsing.
-private final class RPCOutputBudget: @unchecked Sendable {
+/// Pipe chunks wait here; stream notifications may coalesce without dropping their bytes.
+/// The main actor releases the budget after parsing, including chunks already taken.
+final class RPCOutputBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var used = 0
+    private var chunks: [Data] = []
     private let limit = 12 * 1_024 * 1_024
-    func reserve(_ count: Int) -> Bool {
+    func append(_ data: Data) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        let cost = count + 256
+        let cost = data.count + 256
         guard cost <= limit - used else { return false }
         used += cost
+        chunks.append(data)
         return true
+    }
+    func take() -> [Data] {
+        lock.lock(); defer { lock.unlock() }
+        let batch = chunks
+        chunks = []
+        return batch
     }
     func release(_ count: Int) {
         lock.lock(); defer { lock.unlock() }
@@ -40,17 +49,17 @@ final class CodexRPCConnection {
 
     func launch(executable: URL, arguments: [String], directory: URL, environment: [String: String]) throws {
         try CommandExecutionPolicy.validate(executable: executable, arguments: arguments)
-        let budget = RPCOutputBudget()
-        let stream = AsyncThrowingStream<Data, Error>(bufferingPolicy: .unbounded) { continuation in
+        let buffer = RPCOutputBuffer()
+        let stream = AsyncThrowingStream<Void, Error>(bufferingPolicy: .bufferingNewest(1)) { continuation in
             output.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { continuation.finish(); return }
-                guard budget.reserve(data.count) else {
+                guard buffer.append(data) else {
                     continuation.finish(throwing: AgentRuntimeError.message("CLI 출력 처리 한도를 초과했습니다."))
                     return
                 }
-                if case .terminated = continuation.yield(data) {
-                    budget.release(data.count)
+                if case .terminated = continuation.yield(()) {
+                    for chunk in buffer.take() { buffer.release(chunk.count) }
                 }
             }
         }
@@ -80,15 +89,23 @@ final class CodexRPCConnection {
         _ = fcntl(fd, F_SETNOSIGPIPE, 1)
         reader = Task { [weak self] in
             var framer = JSONLineFramer()
+            var delivered = 0
             do {
-                for try await data in stream {
-                    defer { budget.release(data.count) }
+                for try await _ in stream {
                     guard let self, !self.closed else { return }
-                    for line in try framer.append(data) {
-                        guard let value = try JSONSerialization.jsonObject(with: line) as? [String: Any] else {
-                            throw AgentRuntimeError.message("CLI가 JSON 객체가 아닌 응답을 보냈습니다.")
+                    let batch = buffer.take()
+                    defer { for data in batch { buffer.release(data.count) } }
+                    for data in batch {
+                        for line in try framer.append(data) {
+                            // Keep a busy output batch from monopolizing AppKit or other sessions.
+                            if delivered == 32 { delivered = 0; await Task.yield() }
+                            guard !self.closed else { return }
+                            guard let value = try JSONSerialization.jsonObject(with: line) as? [String: Any] else {
+                                throw AgentRuntimeError.message("CLI가 JSON 객체가 아닌 응답을 보냈습니다.")
+                            }
+                            self.receive(value)
+                            delivered += 1
                         }
-                        self.receive(value)
                     }
                 }
                 self?.fail("CLI 연결이 종료되었습니다. 실행 결과를 확인한 뒤 재개하세요.")

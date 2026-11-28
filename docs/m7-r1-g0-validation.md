@@ -1,5 +1,41 @@
 # M7-R1 G0 — 무모델 실행 기반
 
+## 2026-11-01 등록 launcher 준비 실패 후속
+
+`RegisteredManifestTests.registeredGateTimeoutAndClosedGateHaveNoEffect`의 **시험 관측 순서만 수정**했다. 제품의 `OwnedProcess`/C launcher와 50ms gate·3초 READY poll·2초 종료 대기·exit124/125·manifest/UID/path/inode/FD5·소유 자식/FD 방어는 유지한다. 아래 G0 구현 상태는 2026-10-22 당시 이력이다.
+
+### 원인 근거와 수정
+
+- 착수 단독은 **1 PASS·0.099초**였다. 임시 단계 계측의 기본 동시553개에서도 대상은 **0.918초 PASS**였다. 직전 채팅의 자연 실패 순간에는 상세 계측이 없었으므로 당시 syscall 결과까지 소급해 확정하지 않는다.
+- 실제 C spawn/launcher로 **50ms timeout 종료를 `waitid(WEXITED | WNOWAIT)`로 먼저 관측**하면 READY `R`은 pipe에 남아 있지만 `getpgid`/`proc_pidinfo`는 `ESRCH`로 정체성을 반환하지 않았다. waitid와 waitpid 모두 **exit124**, marker0이었다. 종료한 자식은 아직 수거하지 않아 PID 재사용도 없다.
+- 같은 관측 순서를 임시로 `prepareRegistered`의 spawn 직후에 넣은 원본 시험은 **1 test/1 issue RED·0.064초**였다. `poll=1`, `revents=17`, `read=1`, `byte=82`, `getpgid=-1/ESRCH`, identity 없음, waitid `CLD_EXITED/124`에서 기존 readiness 오류가 발생했다. 이는 EOF·READY 누락·poll EINTR·manifest 거절이 아니라 **gate가 끝난 뒤 살아 있는 identity를 기대하는 시험 전제**의 결정적 재현이다. 임시 대기와 trace는 제거했다.
+- timeout 검사는 실제 등록 manifest를 FD5로 전달하는 `ploc_spawn_registered` 경계에서 수행한다. 2초 안에 실제 종료를 관측한 뒤 남아 있는 READY·소멸한 identity·늦은 GO의 `EPIPE`·정확한124·1회 수거/이후 `ECHILD`·marker0을 검사한다. 대기 polling은 기존 collect와 같은10ms이며 통과를 위한 지연/timeout 연장이 아니다.
+- 기본 gate의 준비→`abandonGate`→collect exit125는 기존 `OwnedProcess.prepareRegistered` 경로를 유지하고 FD0 검사/실패 시 정리를 추가했다. 정상 등록 GO·실행 파일 교체·잘못된 manifest10조건·FD5 없는 환경 플래그 거절은 기존 관련 시험으로 함께 검증한다. raw timeout 시험도 실패/취소 시 **자기 소유의 미수거 자식만** 종료·수거하고 모든 descriptor를 닫는다.
+
+### 회귀 검증
+
+| 검증 | 실제 결과 |
+|---|---|
+| 원본 + 종료 선관측 | readiness 오류1 issue RED·0.064초 |
+| 수정 + 등록/manifest 관련6개 | PASS·0.171초 |
+| timeout 반환124→125 임시 변이 | waitid/waitpid 기대2 issues RED·0.313초 |
+| READY `R`→`X` 임시 변이 | READY byte/기본 준비2 issues RED·0.317초 |
+| 모든 제품 변이 원복 뒤 관련48개 | PASS·3.544초; 등록·bootstrap·승인/receipt·in-process 수명 포함 |
+| 최종 기본 동시553개 | **549 PASS·실제CLI2 SKIP·별도2시험2 issues·97.689초·exit1**; 대상 launcher0.374초 PASS |
+| 남은2개 축소 실행 | 2 PASS·2.422초; 전체 동시 통과를 대신하지 않음 |
+
+전체 동시의 남은 실패는 `approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`의 p99 **276.333ms > 기존250ms**(4/8 생산자는188.297/45.166ms)와 `syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets`의 비교 상태 대기다. 같은2개 축소 실행은 p99 **38.609/31.407/29.499ms**, 비교2.415초 PASS다(`separate-failures.log`). 원인은 이번 범위에서 조사/수정하지 않았으며 launcher와 합치지 않는다.
+
+수정 전 임시 계측 기본 동시는545 PASS·실제CLI2 SKIP·6시험8 issues·97.739초였다. burst3 issues, 비교4시험4 issues, 전역 FD1 issue가 있었고 대상 launcher는 PASS였다. 이때와 최종 실행의 실패 수 차이를 해결 건수로 해석하지 않는다. 기존 승인 출력·burst·handoff 등의 구현은 보존하며 이번 비재현만으로 모든 동시 실패가 해결됐다고 하지 않는다.
+
+명령은 기존 pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`의 `test --filter registeredGateTimeoutAndClosedGateHaveNoEffect`, `test --filter 'RegisteredManifestTests|RegisteredProcessTests|RuntimeBootstrapTests|RuntimeApprovalTests|InProcessRuntimeTests'`, 기본 `test`다. 남은2개는 `test --filter 'approvalCommitsStayResponsiveDuringOneFourEightProducerBursts|syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets'`로 확인했다. wrapper는 live opt-in을 끄고 기존 cache를 사용한다. 로그 접두사는 `/tmp/ploc-launcher-ready-`이며 `alone.log`, `trace-parallel.log`, `probe.log`, `order-red.log`, `focused.log`, `exit-mutation.log`, `byte-mutation.log`, `related.log`, `parallel.log`, `separate-failures.log`를 구분한다. `probe.c`/실행 파일은 `/tmp`에만 있다.
+
+제품·의존성·build/CI·public API/DB 변경0이며 이번 최종 시험 변경에 release/Python/모바일/수동 UI는 재실행하지 않는다. 필요 시 `bash scripts/build-macos.sh`, `python3 -m unittest discover -s tests -v`를 사용한다. 실제 CLI/auth/모델·개인 자료·USB/G6·계정/OS/외부 서비스/비용·Git 게시 보류는 유지한다.
+
+최종 보호 검사는 착수401개 중 의도한5개 변경·396개 동일·삭제0·범위 밖 변경0이다. ctx 문법/status·diff 공백·로컬 문서 링크365개·잔존 합성 프로세스0을 확인했다. `/tmp/ploc-launcher-ready-final-hashes.json`401개와 `final-status.txt`에 후속 기준을 저장했다.
+
+## 2026-10-22 G0 구현 기록
+
 검증일: 2026-10-22 KST. [실행 계획 Task 0](m7-r1-implementation-plan.md#4-task-0--로컬-실행-기반-최소-검증-g0)의 구현 기록이다.
 G0는 앱 실행을 서비스로 전환하지 않는다. 기존 M1~M6 앱 경로·개인 JSON/SQLite와 미커밋 변경을 유지했다.
 

@@ -39,8 +39,13 @@ import Testing
             run.state = .exited; try journal.transition(run, delivery: .observed)
         }
         journal.close()
+        let selected = f.repo.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        let evidence = f.repo.appendingPathComponent("root-evidence.txt")
+        try Data("root-only synthetic evidence\n".utf8).write(to: evidence)
         let engine = try await f.open()
-        let facade = RuntimeOperationsHost(workspace: engine, repositories: [f.repositoryID: f.repo])
+        let facade = RuntimeOperationsHost(workspace: engine, repositories: [f.repositoryID: selected])
         let listener = RuntimeXPCListener(host: facade, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true }))
         defer { listener.invalidate() }
         let transport = RuntimeXPCClient(endpoint: listener.endpoint); defer { transport.invalidate() }
@@ -49,9 +54,13 @@ import Testing
         let client = RuntimeWorkspaceClient(host: transport)
         #expect(try await client.state().snapshot.runs.count == 12)
         let receipt = try await client.perform(.start(repositoryID: f.repositoryID, goal: "synthetic", provider: .codex, excluding: []))
-        _ = try await f.finished(engine)
+        let finished = try await f.finished(engine)
         #expect(try await client.queryLastReceipt().commandID == receipt.commandID)
-        #expect(try await engine.state().snapshot.runs.filter { $0.goal.utf8.count == 100_000 }.count == 12)
+        #expect(finished.snapshot.runs.filter { $0.goal.utf8.count == 100_000 }.count == 12)
+        let task = try #require(finished.tasks.first { $0.runs.contains { $0.id == receipt.runID } })
+        #expect(task.workspace == f.repo.path)
+        #expect(task.runs.first?.before?.diff.contains("root-only synthetic evidence") == true)
+        #expect(try String(contentsOf: f.repo.appendingPathComponent("effect"), encoding: .utf8) == "x")
         #expect(await engine.shutdown())
     }
     @Test func scopedClientsShareOneHandshakeAndRegistrationRemainsLocal() async throws {

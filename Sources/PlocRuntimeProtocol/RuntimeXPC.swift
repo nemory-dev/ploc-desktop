@@ -64,7 +64,7 @@ public actor RuntimeWireSession {
             if supportsTerminalLeases && (command.kind == .terminalInput || command.kind == .terminalResize) {
                 guard let id = command.terminalInput?.leaseID, terminalLeases.contains(id) else { throw RuntimeFailure.invalidScope }
             }
-            return .init(receipt: try await host.execute(command))
+            return .init(receipt: try await host.accept(command))
         case .queryReceipt:
             guard let id = request.identifier else { throw RuntimeFailure.malformed }
             return .init(receipt: try await host.queryReceipt(id))
@@ -126,13 +126,19 @@ public final class RuntimeXPCClient: RuntimeHost, @unchecked Sendable {
         guard data.count <= RuntimeLimits.maxPayload else { throw RuntimeFailure.payloadTooLarge }
         let response: Data = try await withCheckedThrowingContinuation { continuation in
             let pending = PendingReply(continuation)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { pending.finish(.failure(RuntimeFailure.connectionLost)) }
-            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ _ in
-                pending.finish(.failure(RuntimeFailure.connectionLost))
-            }) as? RuntimeXPC else {
-                pending.finish(.failure(RuntimeFailure.connectionLost)); return
+            // XPC propagates the sending thread's QoS to request/reply callbacks.
+            // Keep interactive control traffic out of the default-QoS work backlog.
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            queue.asyncAfter(deadline: .now() + 3) { pending.finish(.failure(RuntimeFailure.connectionLost)) }
+            queue.async { [self] in
+                guard pending.isPending else { return }
+                guard let proxy = connection.remoteObjectProxyWithErrorHandler({ _ in
+                    pending.finish(.failure(RuntimeFailure.connectionLost))
+                }) as? RuntimeXPC else {
+                    pending.finish(.failure(RuntimeFailure.connectionLost)); return
+                }
+                proxy.request(data) { pending.finish(.success($0)) }
             }
-            proxy.request(data) { pending.finish(.success($0)) }
         }
         guard response.count <= RuntimeLimits.maxPayload else { throw RuntimeFailure.payloadTooLarge }
         let reply = try JSONDecoder().decode(RuntimeReply.self, from: response)
@@ -191,6 +197,7 @@ private final class PendingReply: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Data, any Error>?
     init(_ continuation: CheckedContinuation<Data, any Error>) { self.continuation = continuation }
+    var isPending: Bool { lock.withLock { continuation != nil } }
     func finish(_ result: Result<Data, any Error>) {
         lock.lock()
         let pending = continuation

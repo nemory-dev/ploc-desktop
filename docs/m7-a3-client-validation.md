@@ -2,6 +2,24 @@
 
 작성일: 2026-10-25 KST. 실제 모델 호출 없이 임시 합성 저장소·Git·provider fixture로 검증한다. 일반 앱과 개인 저장소의 기본 모드는 legacy다.
 
+## 2026-11-14 대형 스냅샷 시험의 시작 명령 응답 지연
+
+- 기존 실패의 `RuntimeWorkspaceCommandFailure`에 명령 ID가 있었다. 대형 snapshot의 `payloadTooLarge` 응답과 페이지 조회 뒤 전송한 `.start`의 execute 응답에서 실패했다. 새 관측에서 execute 왕복은 단독 0.392초, 기본 동시 2.421초였다. 기본 동시의 2.344초는 두 번의 직렬 Git 상태 캡처였고 요청은 약 10ms에 서버에 도착했다. 이 무주입 기본 동시는 대상을 포함해 전체 553 통과·실제 CLI 2 건너뜀이었다.
+- 12개×100,000바이트 이력을 유지하고 합성 Git 호출마다 240ms를 추가했다. 클라이언트의 3초 타이머가 먼저 동작했고 서버는 호출 뒤 약 4.646초에 원래 ID를 접수했다. 늦은 reply도 도착했고 같은 연결의 원래 ID 조회에서 `observed`, 실행 파일의 효과 파일에서 `x` 한 개를 확인했다. 타이머와 별개인 XPC 전송 오류는 이 대조에서 관측되지 않았다. 과거 실패에는 당시 타이머/서버 시각이 없다.
+- 첫 캡처의 결과에서 쓴 값은 canonical Git 루트뿐이었다. 이를 루트 조회로 바꿔 시작 경로의 Git 호출을 16회에서 9회로 줄였다. 작업 공간 잠금 뒤 전체 상태·diff·미추적 파일 근거를 캡처하고 루트 일치를 확인한다. XPC 3초 기한, 1 MiB 응답 제한, command ID·receipt·재전송 계약은 그대로다.
+- 같은 하위 폴더 fixture와 240ms 지연에서 수정 전 `connectionLost` 1개 실패(3.353초), 수정 후 1개 통과(5.213초)였다. 테스트 전체 시간에는 명령 응답 뒤 최종 Git 캡처와 수거가 포함된다. fixture에는 0700 하위 폴더에서 시작해 루트의 변경 근거, 원래 receipt, 실행 효과 1개를 검사하는 회귀를 남겼다. 임시 지연과 시각 계측은 제거했다.
+- 임시 지연을 제거한 최종 관련 Swift 55개 통과(55.577초), 전체 기본 동시 555개 중 553 통과·실제 CLI 2 건너뜀·실패 0(84.745초). 대상은 전체에서 3.519초에 통과했다. 승인 p99는 70.867/64.896/85.278ms였다. Python 118 통과·실제 연동 2 건너뜀, `scripts/build-macos.sh`로 macOS release 앱·helper 빌드 및 서명 검증을 완료했다.
+- 실행별 로그는 `/private/tmp/ploc-xpc-snapshot-20261114.1HQmpk`의 `trace-alone.log`, `trace-full.log`, `controlled-red.log`, `matched-red.log`, `matched-green.log`, `final-related.log`, `final-full.log`에 있다.
+
+## 2026-11-05 병렬 XPC 시험의 파일 복원 시점
+
+병렬 작업 화면 시험은 Codex 합성 실행 파일을 손상시킨 뒤 시도하고, 원본으로 복원해 다음 작업을 실행한다. 기존 시험은 화면에 오류가 있고 작업 목록이 비어 있으면 파일 검증이 끝났다고 판단했다. 기본 동시 실행에서 첫 요청은 `connectionLost`, 두 번째 요청은 다른 ID의 `workspaceBusy`였다. 직접 호출 대조에서 첫 응답은 `invalidScope`였다.
+
+- 합성 서버가 첫 파일 검증을 시작한 뒤 응답 기한을 넘도록 보류했다. 기존 시험은 첫 응답이 시간 초과된 뒤 파일을 복원했다. 서버는 복원된 바이트를 읽었고, 첫 ID의 receipt는 `written`, 두 번째 ID는 `notFound`였다. 과거 실행 전체에 이 접수 순서가 같았다고 단정할 수는 없다.
+- 시험의 검증 클로저에서 실제 바이트 불일치를 기록하고, lane의 작업 종료·빈 작업 목록·활성 run 부재·첫 ID의 receipt 부재를 확인한 뒤 파일을 복원한다. 관측용 대기는 5초로 제한했다. 제품의 파일 검증, 3초 IPC 기한과 원래 명령의 재전송 정책은 기존 동작을 사용한다.
+- 같은 시점에 검증을 해제한 대조에서 수정 전에는 정상 바이트를 읽어 XPC 검사 4개가 실패했고, 수정 후에는 손상 바이트를 거절해 직접 호출·XPC 두 조건이 모두 통과했다(1개 매개변수화 시험, 11.006초). 임시 지연과 로그를 제거한 최종 기본 동시 실행에서도 대상 시험이 통과했다(33.016초).
+- 대조 자료는 `/private/tmp/ploc-p99-writer-20261105/`의 `projection-controlled.log`, `projection-equal-{red,green}.log`, `xpc-observed-full/`, `fixed-full/`에 있다. 전체 회귀 상태와 별도 실패는 [승인 지연·전체 동시 대조](m7-a3-output-validation.md#2026-11-05-승인-지연-추적과-전체-동시-대조)에 기록한다.
+
 ## 구현 범위
 
 - `RuntimeWorkspaceClient`가 `RuntimeHost`를 통해 읽기·단일/병렬 mutation·승인·입력·중단·출력 삭제를 전달한다. 기존 `AgentWorkspaceModel`/`ParallelWorkspaceModel`의 선택·초안·표시는 MainActor에 남고, 숨김 합성 경로의 mutation은 facade를 거친다. 엔진 직접 호출은 로컬 초기화·명시 Quit의 수명 관리다.

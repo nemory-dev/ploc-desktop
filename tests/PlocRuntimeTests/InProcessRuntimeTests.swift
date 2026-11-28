@@ -335,6 +335,41 @@ struct InProcessRuntimeTests {
         await host.shutdown()
     }
 
+    @Test(arguments: ["database", "missing", "directory"], [false, true])
+    func changedStoragePathsBlockReadsAndMutations(change: String, readFirst: Bool) async throws {
+        let fixture = try RuntimeFixture()
+        let movedDirectory = fixture.root.appendingPathExtension("moved")
+        defer { fixture.remove(); try? FileManager.default.removeItem(at: movedDirectory) }
+        let host = try makeHost(fixture, URL(fileURLWithPath: "/usr/bin/true"))
+        let command = try await startCommand(host)
+        let file = fixture.root.appendingPathComponent("runtime.sqlite")
+        let replacement = Data("replacement synthetic".utf8)
+        if change == "directory" {
+            try FileManager.default.moveItem(at: fixture.root, to: movedDirectory)
+            try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])
+        } else {
+            try FileManager.default.moveItem(at: file, to: fixture.root.appendingPathComponent("moved.sqlite"))
+        }
+        if change != "missing" {
+            try replacement.write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
+        if readFirst {
+            await #expect(throws: RuntimeFailure.storageBlocked) { try await host.snapshot() }
+            await #expect(throws: RuntimeFailure.storageBlocked) { try await host.events(after: 0) }
+            await #expect(throws: RuntimeFailure.storageBlocked) { try await host.queryReceipt(command.commandID) }
+        }
+        await #expect(throws: RuntimeFailure.storageBlocked) { try await host.execute(command) }
+        #expect(await host.health().state == .storageBlocked)
+        if change == "missing" {
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+        } else {
+            #expect(try Data(contentsOf: file) == replacement)
+        }
+        await host.shutdown()
+    }
+
     @Test func simultaneousShutdownWaitsForTheSameDrain() async throws {
         let fixture = try RuntimeFixture()
         defer { fixture.remove() }

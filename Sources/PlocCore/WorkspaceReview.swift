@@ -11,17 +11,27 @@ public struct WorkspaceReview: Codable, Sendable {
     public let truncated: Bool
     public var handoffDiff: String? = nil
 
+    private static func runGit(_ args: [String], in directory: URL, allowFailure: Bool = false,
+                               literalPaths: Bool = true) async throws -> CommandResult {
+        let result = try await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"),
+            arguments: ["--no-optional-locks"] + (literalPaths ? ["--literal-pathspecs"] : []) + ["-c", "core.fsmonitor=false"] + args,
+            directory: directory, timeout: 15)
+        guard allowFailure || result.exitCode == 0 else {
+            throw AgentRuntimeError.message("Git 상태를 읽을 수 없습니다. Git 프로젝트 폴더와 접근 권한을 확인하세요.")
+        }
+        return result
+    }
+
+    package static func repositoryRoot(directory: URL) async throws -> String {
+        let root = try await runGit(["rev-parse", "--show-toplevel"], in: directory)
+        return RuntimePath.canonical(URL(fileURLWithPath: root.stdout.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
     public static func capture(directory: URL) async throws -> WorkspaceReview {
         func git(_ args: [String], allowFailure: Bool = false, literalPaths: Bool = true) async throws -> CommandResult {
-            let result = try await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"),
-                arguments: ["--no-optional-locks"] + (literalPaths ? ["--literal-pathspecs"] : []) + ["-c", "core.fsmonitor=false"] + args,
-                directory: directory, timeout: 15)
-            guard allowFailure || result.exitCode == 0 else {
-                throw AgentRuntimeError.message("Git 상태를 읽을 수 없습니다. Git 프로젝트 폴더와 접근 권한을 확인하세요.")
-            }
-            return result
+            try await runGit(args, in: directory, allowFailure: allowFailure, literalPaths: literalPaths)
         }
-        let root = try await git(["rev-parse", "--show-toplevel"])
+        let rootPath = try await repositoryRoot(directory: directory)
         let revision = try await git(["rev-parse", "--verify", "HEAD"], allowFailure: true)
         let status = try await git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"])
         let unstaged = try await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--", "."])
@@ -31,7 +41,6 @@ public struct WorkspaceReview: Codable, Sendable {
         let newFiles = try await git(["ls-files", "--others", "--exclude-standard", "-z", "--", "."])
         let paths = newFiles.stdout.split(separator: "\0").map(String.init)
         var previews = "", safePreviews = "", previewTruncated = paths.count > 20 || newFiles.truncated
-        let rootPath = RuntimePath.canonical(URL(fileURLWithPath: root.stdout.trimmingCharacters(in: .whitespacesAndNewlines)))
         for relative in paths.prefix(20) {
             let start = previews.endIndex
             defer {

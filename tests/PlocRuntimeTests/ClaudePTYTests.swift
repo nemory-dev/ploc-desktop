@@ -45,10 +45,12 @@ while True:
             #expect(ready.approvals?.isEmpty == true)
             let lease = try await host.attachTerminal(runID: run.id)
             await #expect(throws: RuntimeFailure.workspaceBusy) { try await host.attachTerminal(runID: run.id) }
+            try await waitForOutput(host, containing: "한")
             let input = try await inputCommand(host, run.id, lease.leaseID, 1, Data("PRIVATE-KEYS".utf8))
             let receipt = try await host.execute(input)
             #expect(receipt.delivery == .written)
             #expect(try await host.execute(input).commandID == receipt.commandID)
+            try await waitForOutput(host, containing: "ECHO:PRIVATE-KEYS")
             try await host.releaseTerminal(leaseID: lease.leaseID)
             #expect(kill(try #require(run.process?.pid), 0) == 0)
             let replacement = try await host.attachTerminal(runID: run.id)
@@ -86,6 +88,7 @@ while True:
             let ready = try await wait(host) { $0.runs.first?.terminalClientRequired == true }
             let run = try #require(ready.runs.first)
             let lease = try await host.attachTerminal(runID: run.id)
+            try await waitForOutput(host, containing: "한")
             let snap = try await host.snapshot()
             let size = RuntimeTerminalSize(columns: 111, rows: 37)
             _ = try await host.execute(.init(kind: .terminalResize, storageID: snap.storageID, serviceEpoch: host.serviceEpoch,
@@ -189,6 +192,37 @@ while True:
         }
     }
 
+    @Test func outputAfterInputSnapshotRejectsKeysWithoutConsumingSequence() async throws {
+        let f = try RuntimeFixture(); defer { f.remove() }
+        let body = claudePTYFixture.replacingOccurrences(
+            of: "os.write(1,'한'.encode()[:1]);time.sleep(.01);os.write(1,'한'.encode()[1:])",
+            with: """
+            os.write(1,'한'.encode()[:1])
+            while not pathlib.Path('release-tail').exists():time.sleep(.001)
+            os.write(1,'한'.encode()[1:])
+            """)
+        let cli = try script(f, body)
+        try await f.grant([cli]) {
+            let host = try await started(f, cli)
+            let ready = try await wait(host) { $0.runs.first?.terminalClientRequired == true }
+            let run = try #require(ready.runs.first), lease = try await host.attachTerminal(runID: run.id)
+            let stale = try await inputCommand(host, run.id, lease.leaseID, 1, Data("MUST_NOT_WRITE".utf8))
+            try Data().write(to: f.root.appendingPathComponent("release-tail"))
+            try await waitForOutput(host, containing: "한")
+            #expect(try #require(try await host.snapshot().revision) > #require(stale.expectedRevision))
+            await #expect(throws: RuntimeFailure.staleRevision) { try await host.execute(stale) }
+            await #expect(throws: RuntimeFailure.notFound) { try await host.queryReceipt(stale.commandID) }
+            #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("input-effect").path))
+            let end = try await inputCommand(host, run.id, lease.leaseID, 1, Data("END".utf8))
+            let receipt = try await host.execute(end)
+            #expect(receipt.delivery == .written)
+            #expect(try await host.execute(end).commandID == receipt.commandID)
+            _ = try await wait(host) { $0.runs.first?.state == .exited }
+            #expect(try String(contentsOf: f.root.appendingPathComponent("input-effect"), encoding: .utf8) == "END")
+            await host.shutdown()
+        }
+    }
+
     @Test(arguments: [false, true]) func exactResponseCursorExcludesOldAndSidechainMessages(_ large: Bool) async throws {
         let f = try RuntimeFixture(); defer { f.remove() }
         let session = UUID().uuidString.lowercased()
@@ -212,6 +246,8 @@ while True:
                 launcher: f.launcher, executable: cli, directory: f.root, sessionID: session, responseFile: responseFile))
             let ready = try await wait(host) { $0.runs.first?.terminalClientRequired == true }
             let run = try #require(ready.runs.first), lease = try await host.attachTerminal(runID: run.id)
+            // READY precedes a split UTF-8 tail; observe it before capturing the input revision.
+            try await waitForOutput(host, containing: "한")
             _ = try await host.execute(inputCommand(host, run.id, lease.leaseID, 1, Data("END".utf8)))
             let final = try await wait(host) { $0.runs.first?.state == .exited }
             #expect(final.runs.first?.claudeResponseCursor?.offset == originalOffset)
@@ -266,6 +302,7 @@ while True:
             let host = try await started(f, cli)
             let ready = try await wait(host) { $0.runs.first?.terminalClientRequired == true }
             let run = try #require(ready.runs.first), lease = try await host.attachTerminal(runID: run.id)
+            try await waitForOutput(host, containing: "한")
             try sqlite(f, "CREATE TRIGGER fail_input BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'synthetic'); END")
             let command = try await inputCommand(host, run.id, lease.leaseID, 1, Data("MUST_NOT_WRITE".utf8))
             await #expect(throws: RuntimeFailure.storageBlocked) { try await host.execute(command) }

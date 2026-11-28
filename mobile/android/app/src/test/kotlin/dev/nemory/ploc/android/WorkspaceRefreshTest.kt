@@ -122,4 +122,39 @@ class WorkspaceRefreshTest {
         } catch (_: TimeoutCancellationException) {}
         assertEquals(12, calls)
     }
+
+    @Test fun approvalWaitResumesAfterCancellationWithItsOriginalDeadline() = runTest {
+        var calls = 0
+        var approved = false
+        var completed = false
+        val deadline = 120_000L
+        val waiting = launch {
+            awaitDeviceApproval(deadline, { testScheduler.currentTime }) { calls++; if (approved) "approved" else "pending" }
+            completed = true
+        }
+        advanceTimeBy(5_000); runCurrent()
+        waiting.cancelAndJoin()
+        val stopped = calls
+        approved = true
+        advanceTimeBy(10_000); runCurrent()
+        assertFalse("A stopped wait must not complete after Mac approval", completed)
+        assertEquals("A stopped wait must not poll", stopped, calls)
+        awaitDeviceApproval(deadline, { testScheduler.currentTime }) { calls++; if (approved) "approved" else "pending" }
+        assertEquals(stopped + 1, calls)
+        assertEquals(15_000, testScheduler.currentTime)
+    }
+
+    @Test fun approvalDenialStopsPollingWithoutWaitingForTheDeadline() = runTest {
+        var calls = 0
+        try {
+            awaitDeviceApproval(120_000, { testScheduler.currentTime }) {
+                calls++
+                if (calls == 2) throw ProtocolProblem(ClientProblem.AUTHENTICATION)
+                "pending"
+            }
+            fail("Denied approval must fail")
+        } catch (error: ProtocolProblem) { assertEquals(ClientProblem.AUTHENTICATION, error.reason) }
+        assertEquals(2, calls)
+        assertEquals(1_000, testScheduler.currentTime)
+    }
 }

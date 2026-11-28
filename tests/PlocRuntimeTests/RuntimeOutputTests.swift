@@ -7,6 +7,80 @@ import PlocRuntimeProtocol
 
 @Suite(.serialized)
 struct RuntimeOutputTests {
+    @Test func outputEventsAreInsertedOnceWithTheirFinalCursors() throws {
+        let fixture = try RuntimeFixture(); defer { fixture.remove() }
+        let journal = try RuntimeJournal(directory: fixture.root); defer { journal.close() }
+        let command = RuntimeCommand(kind: .startTask)
+        let run = RuntimeRunSnapshot(commandID: command.commandID, goal: "synthetic output writes")
+        _ = try journal.accept(command, hash: "start", run: run, isNew: true)
+        let cursor = try journal.snapshot().eventSequence
+        var database: OpaquePointer?
+        try #require(sqlite3_open(fixture.root.appendingPathComponent("runtime.sqlite").path, &database) == SQLITE_OK)
+        defer { sqlite3_close(database) }
+        // Count actual event-table writes, including the payload at INSERT time.
+        // This guards write amplification without a wall-clock or scheduler assumption.
+        try #require(sqlite3_exec(database, """
+            CREATE TABLE event_write_audit(sequence INTEGER NOT NULL, payload BLOB NOT NULL, kind TEXT NOT NULL);
+            CREATE TRIGGER audit_event_insert AFTER INSERT ON events BEGIN
+                INSERT INTO event_write_audit VALUES(new.sequence, new.payload, 'insert');
+            END;
+            CREATE TRIGGER audit_event_update AFTER UPDATE ON events BEGIN
+                INSERT INTO event_write_audit VALUES(new.sequence, new.payload, 'update');
+            END;
+            """, nil, nil, nil) == SQLITE_OK)
+        let bytes = Data(repeating: 65, count: 256 * 1024)
+        try journal.appendProviderOutput(runID: run.id, bytes: bytes)
+        var statement: OpaquePointer?
+        try #require(sqlite3_prepare_v2(database, "SELECT sequence,payload,kind FROM event_write_audit ORDER BY rowid", -1, &statement, nil) == SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        var inserts: [RuntimeEvent] = []
+        var updates = 0
+        while true {
+            let result = sqlite3_step(statement)
+            if result == SQLITE_DONE { break }
+            try #require(result == SQLITE_ROW)
+            let payload = try #require(sqlite3_column_blob(statement, 1))
+            let event = try JSONDecoder().decode(RuntimeEvent.self,
+                from: Data(bytes: payload, count: Int(sqlite3_column_bytes(statement, 1))))
+            let kind = try #require(sqlite3_column_text(statement, 2))
+            if String(cString: kind) == "insert" {
+                #expect(event.sequence == UInt64(sqlite3_column_int64(statement, 0)))
+                inserts.append(event)
+            } else { updates += 1 }
+        }
+        #expect(updates == 0)
+        #expect(inserts.map(\.sequence) == Array((cursor + 1)...(cursor + 8)))
+        #expect(inserts.compactMap(\.bytes).reduce(into: Data()) { $0.append($1) } == bytes)
+        #expect(try journal.outputStatus(run.id).retainedBytes == UInt64(bytes.count))
+    }
+
+    @Test func finalEventCursorCommitsOnceAndExhaustionRollsBackApproval() throws {
+        let fixture = try RuntimeFixture(); defer { fixture.remove() }
+        let journal = try RuntimeJournal(directory: fixture.root); defer { journal.close() }
+        let command = RuntimeCommand(kind: .startTask)
+        let run = RuntimeRunSnapshot(commandID: command.commandID, goal: "synthetic cursor boundary")
+        _ = try journal.accept(command, hash: "start", run: run, isNew: true)
+        var database: OpaquePointer?
+        try #require(sqlite3_open(fixture.root.appendingPathComponent("runtime.sqlite").path, &database) == SQLITE_OK)
+        defer { sqlite3_close(database) }
+        try #require(sqlite3_exec(database, "UPDATE sqlite_sequence SET seq=9223372036854775806 WHERE name='events'", nil, nil, nil) == SQLITE_OK)
+        let bytes = Data("last cursor".utf8)
+        try journal.appendProviderOutput(runID: run.id, bytes: bytes)
+        let page = try journal.events(after: UInt64(Int64.max) - 1)
+        #expect(page.events.count == 1)
+        #expect(page.events.first?.sequence == UInt64(Int64.max))
+        #expect(page.events.first?.bytes == bytes)
+        let revision = try journal.snapshot().revision
+        let (base, _) = try approvalForTest()
+        var scope = base.scope; scope.runID = run.id; scope.runGeneration = run.generation
+        let approval = RuntimeApproval(scope: scope, detail: "cursor exhausted", expiresAt: base.expiresAt)
+        #expect(throws: RuntimeFailure.storageBlocked) { try journal.insertApproval(approval) }
+        #expect(try journal.approvalRecords().isEmpty)
+        #expect(try journal.snapshot().revision == revision)
+        #expect(try journal.receipt(command.commandID).payloadHash == "start")
+        #expect(try journal.outputStatus(run.id).retainedBytes == UInt64(bytes.count))
+    }
+
     @Test func commandQuotaReservesReceiptCapacityForExplicitPurge() throws {
         let fixture = try RuntimeFixture(); defer { fixture.remove() }
         let journal = try RuntimeJournal(directory: fixture.root); defer { journal.close() }

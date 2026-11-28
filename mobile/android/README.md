@@ -1,5 +1,7 @@
 # Ploc Android — Mac QR 연결과 합성 작업
 
+2026-10-30 실기 후속: **SM-S908N/API36에서 실제 같은 LAN·Keystore·권한별 제어·새 프로세스 receipt 조회 복구·공유OFF/호스트 재시작/회수의 합성 계측2개를 통과했다.** native 카메라·최종 화면 확인은 [G6 실제 기록](../../docs/m7-mobile-workspace-g6-validation.md)을 따른다. 기존 emulator-only runner 대신 명시 opt-in 물리 runner를 사용했으며 실제 모델/개인 프로젝트는 실행하지 않았다.
+
 회원가입 없이 **Mac QR → Mac의 기기 승인 → 기기 키로 재접속**하는 Kotlin/Compose 앱이다. 같은 네트워크의 실제 Mac 프로세스에 TLS로 연결해 합성 작업·출력·승인·중단·접수 기록 조회를 수행한다. 실제 Codex/Claude·모델·개인 프로젝트는 실행하지 않는다. 기기 안에서만 동작하는 오프라인 합성 모드도 유지한다.
 
 ## 새 Mac 연결 작업 공간 — 2026-10-30
@@ -113,7 +115,7 @@ PLOC_TEST_SERIAL='사용자가 지정한 시험 기기의 serial'
 - 기기 비밀키는 Android Keystore에 두며 export·백업하지 않는다. host endpoint/공개 인증서만 앱 내부 SharedPreferences에 저장한다. QR token·provider 로그인·승인 답변/secret은 디스크에 저장하지 않는다.
 - secret 입력은 휘발성 UI 메모리에 두고 단절·만료·화면 제거 때 비운다. 표시 중에는 screenshot 방지 flag를 적용한다.
 - 조회 timeout 5초, HTTP connect/read 각 3.5초, JSON 최대 1 MiB. 실제 gateway 명령은 65,000 bytes 제한을 알리며 client가 전송 전에 검사한다. run당 출력 128 KiB·전체 512 KiB를 메모리에 보존하고 누락을 표시한다.
-- 미확인 command ID는 **앱 프로세스 메모리**에만 있다. 프로세스를 종료해도 명령을 자동 재전송하지 않는다. 영속 모바일 outbox·고수준 workspace/diff/PTY·relay·알림은 후속 범위다.
+- 인증한 Mac의 미확인 command는 **noBackup 메타데이터 파일**로 복구한다. 프로세스 종료 뒤 같은 host/store/workspace/mode에서 receipt만 조회하며 명령을 자동 재전송하지 않는다. 목표·답변·secret·execute body를 저장하는 outbox는 제공하지 않는다. 고수준 workspace/diff/PTY·relay·알림은 후속 범위다.
 - 지원한 공통 저장소 schema는 1/4/5/6이며 알 수 없는 버전·이벤트 gap·저장소 교체는 입력을 차단한다. 공통 스키마가 올라가면 DTO와 실제 E2E를 다시 확인해야 한다.
 
 ## 검증과 실패 회귀

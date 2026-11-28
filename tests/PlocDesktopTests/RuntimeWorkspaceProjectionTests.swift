@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 import PlocCore
 import PlocRuntime
 import PlocRuntimeProtocol
@@ -305,14 +306,18 @@ private final class DesktopEngineBundleToken {}
     let journal = f.root.appendingPathComponent("parallel-client-engine")
     try FileManager.default.createDirectory(at: journal, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let launcher = f.launcher; let originalCodex = f.codex; let originalClaude = f.claude
+    let rejectedExecutable = OSAllocatedUnfairLock(initialState: false)
     let engine = try await RuntimeParallelEngine(syntheticRoot: f.root, syntheticDirectory: journal, legacyDirectory: storage,
         lockDirectory: locks) { group, path, run, resuming in
         let original = run.provider == .codex ? originalCodex : originalClaude
         let workspace = URL(fileURLWithPath: path)
         let executable = workspace.appendingPathComponent(original.lastPathComponent)
         guard original.deletingLastPathComponent().path == group.repository,
-              executable.path == RuntimePath.canonical(executable),
-              try Data(contentsOf: original) == Data(contentsOf: executable) else { throw RuntimeFailure.invalidScope }
+              executable.path == RuntimePath.canonical(executable) else { throw RuntimeFailure.invalidScope }
+        guard try Data(contentsOf: original) == Data(contentsOf: executable) else {
+            rejectedExecutable.withLock { $0 = true }
+            throw RuntimeFailure.invalidScope
+        }
         let base: any RuntimeExecution
         if run.provider == .codex {
             base = CodexRuntimeExecution(launcher: launcher, executable: executable, directory: workspace,
@@ -343,7 +348,23 @@ private final class DesktopEngineBundleToken {}
     let original = try Data(contentsOf: altered)
     try Data("#!/bin/sh\nprintf forbidden\n".utf8).write(to: altered)
     await model.retryLane(.codex)
-    #expect(a.tasks.isEmpty && a.errorMessage != nil) // Fixture hash mismatch is rejected before dispatch.
+    try #require(a.tasks.isEmpty && a.errorMessage != nil)
+    let rejectedID = try #require(a.runtimeReceiptCommandID)
+    let codexLane = try await engine.lane(groupID: group.id, lane: .codex)
+    // An XPC timeout can precede validation. Keep the file altered until the server rejects it and releases the lane.
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while true {
+        if rejectedExecutable.withLock({ $0 }) {
+            let state = try await codexLane.state()
+            if !state.busy {
+                try #require(state.tasks.isEmpty && state.activeRunID == nil)
+                break
+            }
+        }
+        try #require(ContinuousClock.now < deadline, "The server did not finish rejecting the altered executable")
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try await #require(throws: RuntimeFailure.notFound) { try await facade.queryReceipt(rejectedID) }
     try original.write(to: altered)
     try await withFixtureExecutables(executables + [f.launcher]) {
         await model.retryLane(.codex)

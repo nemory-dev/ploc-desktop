@@ -20,6 +20,11 @@ final class RuntimeJournal {
     private let directory: URL
     private let outputBudget: RuntimeOutputBudget
     private var transactionWriteBytes: UInt64?
+    private struct StorageIdentity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+    }
+    private var storageIdentities: [String: StorageIdentity] = [:]
     private enum Value { case text(String), blob(Data), integer(UInt64) }
     private struct Metadata: Codable {
         let storageID: UUID
@@ -37,6 +42,7 @@ final class RuntimeJournal {
             let fd = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0o600)
             if fd >= 0 { Darwin.close(fd) }
             else if errno != EEXIST { throw RuntimeFailure.storageBlocked }
+            try protectFiles()
             guard sqlite3_open_v2(path, &database,
                 SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | SQLITE_OPEN_NOFOLLOW, nil) == SQLITE_OK else {
                 throw RuntimeFailure.storageBlocked
@@ -271,12 +277,13 @@ final class RuntimeJournal {
             return receipt
         }
     }
-    func settleOperation(_ id: UUID, delivery: RuntimeReceipt.Delivery) throws -> RuntimeReceipt {
+    func settleOperation(_ id: UUID, delivery: RuntimeReceipt.Delivery, failure: RuntimeFailure? = nil) throws -> RuntimeReceipt {
         try transaction {
             var receipt = try receipt(id)
             guard receipt.approvalID == nil, receipt.terminalSequence == nil else { throw RuntimeFailure.invalidScope }
             _ = try advanceRevision()
             receipt.delivery = delivery
+            receipt.failure = failure
             receipt.eventSequence = try append(.init(kind: .operationChanged, runID: receipt.runID))
             try write("UPDATE operation_receipts SET payload=?2 WHERE id=?1", values: [.text(id.uuidString), .blob(try encode(receipt))])
             return receipt
@@ -719,11 +726,13 @@ final class RuntimeJournal {
             status.retainedBytes += UInt64(bytes.count)
             try saveOutputStatus(event.runID, status)
         }
-        try write("INSERT INTO events(run_id, payload) VALUES(?, ?)", values: [.text(event.runID.uuidString), .blob(try encode(event))])
-        let assigned = sqlite3_last_insert_rowid(database)
-        guard assigned > 0 else { throw RuntimeFailure.storageBlocked }
-        event.sequence = UInt64(assigned)
-        try write("UPDATE events SET payload=?2 WHERE sequence=?1", values: [.integer(event.sequence), .blob(try encode(event))])
+        // BEGIN IMMEDIATE owns the writer lock. Use the AUTOINCREMENT high-water mark
+        // (including deleted tails) so the final payload needs only one encode and insert.
+        let previous = try sequence()
+        guard previous < UInt64(Int64.max) else { throw RuntimeFailure.storageBlocked }
+        event.sequence = previous + 1
+        try write("INSERT INTO events(sequence, run_id, payload) VALUES(?, ?, ?)",
+            values: [.integer(event.sequence), .text(event.runID.uuidString), .blob(try encode(event))])
         return event.sequence
     }
     private func transaction<T>(control: Bool = true, _ operation: () throws -> T) throws -> T {
@@ -742,8 +751,11 @@ final class RuntimeJournal {
         return result
     }
     private func protectFiles() throws {
+        try validateStorageIdentity()
         for name in ["", "runtime.sqlite", "runtime.sqlite-wal", "runtime.sqlite-shm"] {
-            var url = name.isEmpty ? directory : directory.appendingPathComponent(name)
+            // The entries must be regular files; lstat below validates their actual type.
+            // An explicit hint avoids Foundation querying metadata just to build the URL.
+            var url = name.isEmpty ? directory : directory.appendingPathComponent(name, isDirectory: false)
             var info = stat()
             if lstat(url.path, &info) != 0 {
                 guard !name.isEmpty, errno == ENOENT else { throw RuntimeFailure.storageBlocked }
@@ -752,20 +764,46 @@ final class RuntimeJournal {
             guard info.st_uid == getuid(), info.st_nlink == 1 || name.isEmpty,
                   (info.st_mode & S_IFMT) == (name.isEmpty ? S_IFDIR : S_IFREG),
                   info.st_mode & 0o077 == 0 else { throw RuntimeFailure.storageBlocked }
-            if !name.isEmpty {
+            if name.isEmpty || name == "runtime.sqlite" {
+                let identity = StorageIdentity(device: info.st_dev, inode: info.st_ino)
+                if let expected = storageIdentities[name] {
+                    guard identity == expected else { throw RuntimeFailure.storageBlocked }
+                } else { storageIdentities[name] = identity }
+            }
+            if !name.isEmpty, info.st_mode & 0o7777 != 0o600 {
                 guard chmod(url.path, 0o600) == 0 else { throw RuntimeFailure.storageBlocked }
             }
-            var values = URLResourceValues(); values.isExcludedFromBackup = true
-            try url.setResourceValues(values)
-            guard try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else {
-                throw RuntimeFailure.storageBlocked
+            // Recheck the filesystem on every transaction, including recreated WAL/SHM.
+            // Rewriting already-correct protection adds synchronous metadata I/O to commits.
+            url.removeCachedResourceValue(forKey: .isExcludedFromBackupKey)
+            if try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true {
+                var values = URLResourceValues(); values.isExcludedFromBackup = true
+                try url.setResourceValues(values)
+                url.removeCachedResourceValue(forKey: .isExcludedFromBackupKey)
+                guard try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else {
+                    throw RuntimeFailure.storageBlocked
+                }
             }
         }
     }
+    private func validateStorageIdentity() throws {
+        // WAL/SHM may be recreated by SQLite; the directory and main DB must stay bound.
+        for (name, expected) in storageIdentities {
+            let url = name.isEmpty ? directory : directory.appendingPathComponent(name, isDirectory: false)
+            var info = stat()
+            guard lstat(url.path, &info) == 0,
+                  StorageIdentity(device: info.st_dev, inode: info.st_ino) == expected,
+                  info.st_uid == getuid(), info.st_nlink == 1 || name.isEmpty,
+                  (info.st_mode & S_IFMT) == (name.isEmpty ? S_IFDIR : S_IFREG),
+                  info.st_mode & 0o077 == 0 else { throw RuntimeFailure.storageBlocked }
+        }
+    }
     private func sql(_ sql: String) throws {
+        try validateStorageIdentity()
         guard database != nil, sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK else { throw RuntimeFailure.storageBlocked }
     }
     private func prepare(_ sql: String) throws -> OpaquePointer {
+        try validateStorageIdentity()
         var statement: OpaquePointer?
         guard database != nil, sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
             sqlite3_finalize(statement); throw RuntimeFailure.storageBlocked

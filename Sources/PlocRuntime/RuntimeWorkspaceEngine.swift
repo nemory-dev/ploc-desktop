@@ -141,14 +141,14 @@ public actor RuntimeWorkspaceEngine {
         let directory = URL(fileURLWithPath: RuntimePath.canonical(URL(fileURLWithPath: path)))
         if localRegistration == nil { _ = try OwnedProcess.validateSyntheticRoot(directory) }
         else { guard directory.path == localRegistration?.repository.path else { throw RuntimeFailure.invalidScope }; try localRegistration?.validate() }
-        let before = try await WorkspaceReview.capture(directory: directory)
+        let rootPath = try await WorkspaceReview.repositoryRoot(directory: directory)
         guard !closing else { throw CancellationError() }
-        let root = URL(fileURLWithPath: before.rootPath)
+        let root = URL(fileURLWithPath: rootPath)
         if localRegistration == nil { _ = try OwnedProcess.validateSyntheticRoot(root) }
         else { guard root.path == localRegistration?.repository.path else { throw RuntimeFailure.invalidScope }; try localRegistration?.validate() }
         workspaceLease = try WorkspaceLease(directory: root, lockDirectory: lockDirectory)
         let current = try await WorkspaceReview.capture(directory: root)
-        guard !closing, current.rootPath == before.rootPath else { throw RuntimeFailure.invalidScope }
+        guard !closing, current.rootPath == rootPath else { throw RuntimeFailure.invalidScope }
         return current
     }
     private func releaseIfIdle() { if activeRunID == nil { workspaceLease?.release(); workspaceLease = nil } }

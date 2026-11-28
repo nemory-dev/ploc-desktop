@@ -16,6 +16,9 @@ public struct RuntimeReceipt: Codable, Equatable, Sendable {
     public let runID: UUID
     public var delivery: Delivery
     public var eventSequence: UInt64
+    /// A settled parallel operation may fail after its durable acceptance reply.
+    /// Absent on older receipts and on unknown outcomes recovered after restart.
+    public var failure: RuntimeFailure?
     public let approvalID: UUID?
     public let terminalSequence: UInt64?
     public let taskID: UUID?
@@ -26,9 +29,10 @@ public struct RuntimeReceipt: Codable, Equatable, Sendable {
     public init(commandID: UUID, payloadHash: String, acceptedRevision: UInt64, runID: UUID,
                 delivery: Delivery = .notDispatched, eventSequence: UInt64 = 0, approvalID: UUID? = nil, terminalSequence: UInt64? = nil,
                 taskID: UUID? = nil, groupID: UUID? = nil, payloadHashScheme: RuntimePayloadHashScheme? = nil,
-                commandKind: RuntimeCommand.Kind? = nil, acceptedServiceEpoch: UUID? = nil) {
+                commandKind: RuntimeCommand.Kind? = nil, acceptedServiceEpoch: UUID? = nil, failure: RuntimeFailure? = nil) {
         self.commandID = commandID; self.payloadHash = payloadHash; self.acceptedRevision = acceptedRevision
         self.runID = runID; self.delivery = delivery; self.eventSequence = eventSequence
+        self.failure = failure
         self.approvalID = approvalID
         self.terminalSequence = terminalSequence
         self.taskID = taskID; self.groupID = groupID

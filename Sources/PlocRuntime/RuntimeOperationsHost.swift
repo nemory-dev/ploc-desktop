@@ -10,6 +10,7 @@ public actor RuntimeOperationsHost: RuntimeHost {
     let parallel: RuntimeParallelEngine?
     private var repositories: [UUID: URL]
     private var parallelBusy = false
+    private var parallelOperation: (id: UUID, task: Task<RuntimeReceipt, Error>)?
     private var archiveSuspended = false
     private var inFlightCommands = 0
     private var inFlightCommandIDs: [UUID: Int] = [:]
@@ -37,6 +38,12 @@ public actor RuntimeOperationsHost: RuntimeHost {
     }
     public func health() async throws -> RuntimeHealth { await host.health() }
     public func execute(_ command: RuntimeCommand) async throws -> RuntimeReceipt {
+        try await executeCommand(command, waitForParallel: true)
+    }
+    public func accept(_ command: RuntimeCommand) async throws -> RuntimeReceipt {
+        try await executeCommand(command, waitForParallel: false)
+    }
+    private func executeCommand(_ command: RuntimeCommand, waitForParallel: Bool) async throws -> RuntimeReceipt {
         guard !archiveSuspended else { throw RuntimeFailure.workspaceBusy }
         beginCommand(command.commandID); defer { endCommand(command.commandID) }
         if workspace?.localRegistration != nil {
@@ -44,7 +51,9 @@ public actor RuntimeOperationsHost: RuntimeHost {
                 guard command.kind == .answerApproval || command.kind == .interruptRun else { throw RuntimeFailure.unsupported }
             }
         }
-        if let mutation = command.parallelMutation { return try await executeParallel(command, mutation: mutation) }
+        if let mutation = command.parallelMutation {
+            return try await executeParallel(command, mutation: mutation, waitForCompletion: waitForParallel)
+        }
         guard let mutation = command.workspaceMutation else {
             guard command.kind != .startTask else { throw RuntimeFailure.malformed }
             return try await host.execute(command)
@@ -213,12 +222,12 @@ public actor RuntimeOperationsHost: RuntimeHost {
         return .init(storageID: storageID, workspaceID: workspaceID, serviceEpoch: host.serviceEpoch,
             revision: revision, eventSequence: snapshot.eventSequence)
     }
-    private func executeParallel(_ command: RuntimeCommand, mutation: RuntimeParallelMutation) async throws -> RuntimeReceipt {
+    private func executeParallel(_ command: RuntimeCommand, mutation: RuntimeParallelMutation,
+                                 waitForCompletion: Bool) async throws -> RuntimeReceipt {
         guard command.kind == .parallelOperation, command.workspaceMutation == nil, command.workspaceRoute == nil,
               command.startTask == nil, command.runID == nil, command.approvalAnswer == nil, command.terminalInput == nil else { throw RuntimeFailure.malformed }
         if let receipt = try await host.inspectOperation(command).receipt { return receipt }
         guard let parallel else { throw RuntimeFailure.invalidScope }
-        guard !parallelBusy else { throw RuntimeFailure.workspaceBusy }
         let groupID: UUID
         switch mutation {
         case .create(let repositoryID, _, _):
@@ -231,8 +240,28 @@ public actor RuntimeOperationsHost: RuntimeHost {
         if case .create = mutation {} else {
             guard try await parallel.groups().contains(where: { $0.id == groupID }) else { throw RuntimeFailure.invalidScope }
         }
-        parallelBusy = true; defer { parallelBusy = false }
-        _ = try await host.beginParallelOperation(command, groupID: groupID)
+        // Recheck after group lookup: actor reentrancy must not admit two jobs.
+        guard !parallelBusy else { throw RuntimeFailure.workspaceBusy }
+        parallelBusy = true
+        do { try await parallel.reserveCommand() }
+        catch { parallelBusy = false; throw error }
+        let receipt: RuntimeReceipt
+        do { receipt = try await host.beginParallelOperation(command, groupID: groupID) }
+        catch { await parallel.releaseCommand(); parallelBusy = false; throw error }
+        // The committed intent is the IPC result. Execution belongs to this owner,
+        // so a cancelled waiter or disconnected transport cannot replay or drop it.
+        let operation = Task { try await completeParallel(command, mutation: mutation, parallel: parallel, groupID: groupID) }
+        parallelOperation = (command.commandID, operation)
+        guard waitForCompletion else { return receipt }
+        // Local execution retains its completion/error/cancellation contract.
+        // Only the invocation that admitted this job can cancel its Git work.
+        return try await withTaskCancellationHandler {
+            try await operation.value
+        } onCancel: { operation.cancel() }
+    }
+    private func completeParallel(_ command: RuntimeCommand, mutation: RuntimeParallelMutation,
+                                  parallel: RuntimeParallelEngine, groupID: UUID) async throws -> RuntimeReceipt {
+        let result: Result<RuntimeReceipt, Error>
         do {
             switch mutation {
             case .create(let repositoryID, let a, let b):
@@ -245,16 +274,30 @@ public actor RuntimeOperationsHost: RuntimeHost {
             case .rebuild(let id): _ = try await parallel.rebuild(groupID: id)
             case .continueIntegration(let id): _ = try await parallel.continueIntegration(groupID: id)
             }
-            return try await host.settleOperation(command.commandID, delivery: .observed)
+            result = .success(try await host.settleOperation(command.commandID, delivery: .observed))
         } catch {
             // A committed intent survives even if result storage failed. Exact retry is query-only.
-            _ = try? await host.settleOperation(command.commandID, delivery: .unknown)
-            throw error
+            _ = try? await host.settleOperation(command.commandID, delivery: .unknown,
+                failure: (error as? RuntimeFailure) ?? .notReady)
+            // If even unknown cannot be stored, the journal's storageBlocked
+            // health ends remote completion waits; the original intent survives.
+            result = .failure(error)
         }
+        await parallel.releaseCommand()
+        parallelBusy = false; parallelOperation = nil
+        return try result.get()
     }
-    public func queryReceipt(_ commandID: UUID) async throws -> RuntimeReceipt { try await host.queryReceipt(commandID) }
+    public func queryReceipt(_ commandID: UUID) async throws -> RuntimeReceipt {
+        let receipt = try await host.queryReceipt(commandID)
+        if receipt.delivery != .dispatching, let operation = parallelOperation, operation.id == commandID {
+            // A final receipt also observes completion of the owner's cleanup.
+            _ = await operation.task.result
+            return try await host.queryReceipt(commandID)
+        }
+        return receipt
+    }
     func suspendForArchive() throws {
-        guard !archiveSuspended, inFlightCommands == 0 else { throw RuntimeFailure.workspaceBusy }
+        guard !archiveSuspended, inFlightCommands == 0, !parallelBusy else { throw RuntimeFailure.workspaceBusy }
         archiveSuspended = true
     }
     func resumeAfterArchive() { archiveSuspended = false }

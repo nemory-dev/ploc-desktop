@@ -8,6 +8,31 @@ import Testing
 @testable import PlocDesktop
 
 @Suite(.serialized) struct ConnectedWorkspaceIntegrationTests {
+    @Test @MainActor func pairingStatusFollowsRegistrationIndependentlyOfReadPermission() async throws {
+        let f = try ConnectedDesktopFixture(); defer { f.remove() }
+        let (owner, _, session, signer, router) = try await sharedOwner(f, approve: false)
+        let id = PairingAuthority.digest(signer.publicKey.derRepresentation)
+        func status() async throws -> String? {
+            let bytes = try await send(["operation": "pairStatus"], signer: signer, session: session, router: router)
+            return (try JSONSerialization.jsonObject(with: bytes) as? [String: String])?["status"]
+        }
+        await owner.refreshDevices()
+        #expect(owner.pendingDevices.map(\.id) == [id])
+        #expect(try await status() == "pending")
+        await owner.approveDevice(id)
+        #expect(owner.devices.map(\.id) == [id])
+        #expect(owner.devicePermissions[id] == nil)
+        #expect(try await status() == "approved")
+        await owner.savePermissions([.read], for: id)
+        #expect(owner.devicePermissions[id] == [.read])
+        #expect(try await status() == "approved")
+        await owner.savePermissions([], for: id)
+        #expect(try await status() == "approved")
+        await owner.revokeDevice(id)
+        await #expect(throws: (any Error).self) { try await status() }
+        #expect(await owner.prepareToQuit())
+    }
+
     @Test @MainActor func macAndSignedDeviceShareOneEngineApprovalAndReceipt() async throws {
         let f = try ConnectedDesktopFixture(); defer { f.remove() }
         _ = try await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: ["init", "-q"], directory: f.repo)
@@ -130,7 +155,7 @@ import Testing
         #expect(await owner.prepareToQuit() == false)
         #expect(await context.workspace.shutdown())
     }
-    @MainActor private func sharedOwner(_ f: ConnectedDesktopFixture) async throws -> (ConnectedWorkspaceCoordinator, ConnectedSharingContext, IntegrationSharing, P256.Signing.PrivateKey, PairingRouter) {
+    @MainActor private func sharedOwner(_ f: ConnectedDesktopFixture, approve: Bool = true) async throws -> (ConnectedWorkspaceCoordinator, ConnectedSharingContext, IntegrationSharing, P256.Signing.PrivateKey, PairingRouter) {
         _ = try await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: ["init", "-q"], directory: f.repo)
         let box = IntegrationContextBox()
         let owner = ConnectedWorkspaceCoordinator(storageDirectory: f.root, launcher: f.launcher,
@@ -144,7 +169,7 @@ import Testing
         let signer = P256.Signing.PrivateKey()
         let offer = try await session.authority.offer()
         _ = try await send(["operation": "pair", "token": offer, "name": "합성 기기"], signer: signer, session: session, router: router)
-        await owner.approveDevice(PairingAuthority.digest(signer.publicKey.derRepresentation))
+        if approve { await owner.approveDevice(PairingAuthority.digest(signer.publicKey.derRepresentation)) }
         return (owner, context, session, signer, router)
     }
     @MainActor private func send(_ object: [String: Any], signer: P256.Signing.PrivateKey, session: IntegrationSharing, router: PairingRouter) async throws -> Data {

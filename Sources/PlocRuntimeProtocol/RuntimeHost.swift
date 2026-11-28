@@ -4,6 +4,8 @@ public protocol RuntimeHost: Sendable {
     func handshake(protocolMajor: Int) async throws -> RuntimeHandshake
     func health() async throws -> RuntimeHealth
     func execute(_ command: RuntimeCommand) async throws -> RuntimeReceipt
+    /// Bounded IPC admission. Long operations return their durable receipt before completion.
+    func accept(_ command: RuntimeCommand) async throws -> RuntimeReceipt
     func queryReceipt(_ commandID: UUID) async throws -> RuntimeReceipt
     func snapshot() async throws -> RuntimeSnapshot
     func events(after sequence: UInt64) async throws -> RuntimeEventPage
@@ -17,6 +19,7 @@ public protocol RuntimeHost: Sendable {
 }
 
 public extension RuntimeHost {
+    func accept(_ command: RuntimeCommand) async throws -> RuntimeReceipt { try await execute(command) }
     func workspaceScope() async throws -> RuntimeWorkspaceScope { throw RuntimeFailure.unsupported }
     func workspacePage(_ route: RuntimeWorkspaceRoute, cursor: RuntimeWorkspaceCursor?) async throws -> RuntimeWorkspacePage { throw RuntimeFailure.unsupported }
     func workspaceState(_ route: RuntimeWorkspaceRoute) async throws -> RuntimeWorkspaceProjection { throw RuntimeFailure.unsupported }

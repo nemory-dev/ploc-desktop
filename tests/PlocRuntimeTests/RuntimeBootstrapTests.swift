@@ -58,6 +58,26 @@ struct RuntimeBootstrapTests {
         #expect(policy.accepts(uid: getuid(), pid: 123))
     }
 
+    @Test func anonymousXPCControlRequestsKeepInteractivePriority() async throws {
+        let host = InteractivePriorityHost()
+        let listener = RuntimeXPCListener(host: host, policy: .init(expectedUID: getuid(), signatureCheck: { _ in true }))
+        defer { listener.invalidate() }
+        let client = RuntimeXPCClient(endpoint: listener.endpoint)
+        defer { client.invalidate() }
+        try await Task.detached(priority: .background) { () async throws -> Void in
+            #expect(try await client.handshake(protocolMajor: 1).serviceEpoch == host.epoch)
+            #expect(try await client.health().serviceEpoch == host.epoch)
+            await #expect(throws: RuntimeFailure.unsupported) { try await client.snapshot() }
+            await #expect(throws: RuntimeFailure.unsupported) {
+                try await client.execute(.init(kind: .answerApproval, runID: UUID()))
+            }
+            await #expect(throws: RuntimeFailure.unsupported) { try await client.queryReceipt(UUID()) }
+        }.value
+        let priorities = await host.priorities
+        #expect(priorities.count == 5)
+        #expect(priorities.allSatisfy { $0 >= .userInitiated })
+    }
+
     @Test func anonymousXPCEchoAndRejectedConnections() async throws {
         let fixture = try RuntimeFixture()
         defer { fixture.remove() }
@@ -289,6 +309,28 @@ struct RuntimeBootstrapTests {
     }
 
     @Test func repeatedSpawnAndSpawnFailureDoNotLeakOSDescriptors() async throws {
+        // Only the selected test may use the child runner's process-wide FD table.
+        let childFlag = "PLOC_RUNTIME_FD_TEST_CHILD"
+        if ProcessInfo.processInfo.environment[childFlag] != "1" {
+            let runner = URL(fileURLWithPath: CommandLine.arguments[0])
+            let bundle = try #require(Bundle(for: RuntimeBundleToken.self).executableURL)
+            // SwiftPM supplies the test framework search paths to its runner.
+            var environment = ProcessInfo.processInfo.environment.filter {
+                ["DYLD_FRAMEWORK_PATH", "DYLD_LIBRARY_PATH"].contains($0.key)
+            }
+            environment[childFlag] = "1"
+            try await CommandExecutionPolicy.$allowedTestExecutables.withValue([RuntimePath.canonical(runner)]) {
+                let result = try await BoundedCommand.run(executable: runner,
+                    arguments: ["--test-bundle-path", bundle.path, "--testing-library", "swift-testing",
+                                "--filter", "repeatedSpawnAndSpawnFailureDoNotLeakOSDescriptors"],
+                    directory: FileManager.default.temporaryDirectory, environment: environment, timeout: 15, limit: 65_536)
+                let output = result.stdout + result.stderr
+                try #require(result.exitCode == 0 && !result.truncated, "\(output)")
+                #expect(output.contains("repeatedSpawnAndSpawnFailureDoNotLeakOSDescriptors"))
+                #expect(output.contains("1 test passed"))
+            }
+            return
+        }
         let fixture = try RuntimeFixture()
         defer { fixture.remove() }
         let control = URL(fileURLWithPath: "/usr/bin/true")
@@ -300,12 +342,14 @@ struct RuntimeBootstrapTests {
                 #expect(throws: (any Error).self) {
                     _ = try OwnedProcess.prepareSynthetic(launcher: missing, executable: control, directory: fixture.root, mode: mode)
                 }
+                #expect(descriptorCount() == before, "spawn failure in \(mode)")
                 let child = try OwnedProcess.prepareSynthetic(launcher: fixture.launcher, executable: control, directory: fixture.root, mode: mode)
                 defer { child.close() }
                 try child.sendGO()
                 #expect(try await child.collect(timeout: 3).exitCode == 0)
+                #expect(child.openDescriptorCount == 0)
+                #expect(descriptorCount() == before, "child collection in \(mode)")
             }
-            #expect(descriptorCount() <= before)
         }
     }
 }
@@ -344,4 +388,32 @@ struct RuntimeFixture {
         try await CommandExecutionPolicy.$allowedTestExecutables.withValue(Set((executables + [launcher]).map { RuntimePath.canonical($0) }), operation: operation)
     }
     func remove() { try? FileManager.default.removeItem(at: root) }
+}
+
+private actor InteractivePriorityHost: RuntimeHost {
+    nonisolated let epoch = UUID()
+    private(set) var priorities: [TaskPriority] = []
+    func handshake(protocolMajor: Int) -> RuntimeHandshake {
+        priorities.append(Task.currentPriority)
+        return .init(serviceEpoch: epoch)
+    }
+    func health() -> RuntimeHealth {
+        priorities.append(Task.currentPriority)
+        return .init(serviceEpoch: epoch)
+    }
+    func snapshot() throws -> RuntimeSnapshot {
+        priorities.append(Task.currentPriority)
+        throw RuntimeFailure.unsupported
+    }
+    func execute(_ command: RuntimeCommand) throws -> RuntimeReceipt {
+        priorities.append(Task.currentPriority)
+        throw RuntimeFailure.unsupported
+    }
+    func queryReceipt(_ commandID: UUID) throws -> RuntimeReceipt {
+        priorities.append(Task.currentPriority)
+        throw RuntimeFailure.unsupported
+    }
+    func events(after sequence: UInt64) throws -> RuntimeEventPage { throw RuntimeFailure.unsupported }
+    func attachTerminal(runID: UUID) throws -> RuntimeTerminalLease { throw RuntimeFailure.unsupported }
+    func releaseTerminal(leaseID: UUID) throws { throw RuntimeFailure.unsupported }
 }

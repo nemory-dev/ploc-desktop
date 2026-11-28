@@ -9,37 +9,63 @@ import PlocRuntimeProtocol
             let fixture = try RuntimeFixture(); defer { fixture.remove() }
             let writer = try OutputLoadWriter(directory: fixture.root)
             let queued = OutputLoadQueue()
-            let control = Task { () throws -> [Double] in
+            let burst = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            // Model RuntimeXPCClient's interactive control QoS. The measured round trip
+            // still includes the journal actor wait; output producers keep normal priority.
+            let control = Task(priority: .userInitiated) { () throws -> [Double] in
+                // Start measuring after output has committed and another chunk is queued.
+                // Otherwise the interactive task can finish before normal-priority producers start.
+                var started = burst.stream.makeAsyncIterator()
+                guard await started.next() != nil else { throw RuntimeFailure.notReady }
                 var times: [Double] = []
+                var overlappingApprovals = 0
+                var progressingApprovals = 0
                 for _ in 0..<32 {
+                    try Task.checkCancellation()
                     let start = ContinuousClock.now
+                    if queued.current > 0 { overlappingApprovals += 1 }
+                    if queued.completed > 0 && queued.completed < producers * 16 { progressingApprovals += 1 }
                     try await writer.approve()
-                    times.append(Double(start.duration(to: .now).components.attoseconds) / 1e15 + Double(start.duration(to: .now).components.seconds) * 1000)
+                    let elapsed = start.duration(to: .now).components
+                    times.append(Double(elapsed.attoseconds) / 1e15 + Double(elapsed.seconds) * 1000)
                     await Task.yield()
                 }
+                #expect(overlappingApprovals > 0)
+                #expect(progressingApprovals > 0)
+                print("OUTPUT_OVERLAP producers=\(producers) queued=\(overlappingApprovals) progressing=\(progressingApprovals)")
                 return times
             }
-            try await withThrowingTaskGroup(of: Void.self) { group in
-                for _ in 0..<producers {
-                    group.addTask {
-                        for _ in 0..<16 {
-                            let bytes = Data(repeating: 65, count: 32 * 1024)
-                            queued.add(bytes.count)
-                            do { try await writer.append(bytes) }
-                            catch { queued.remove(bytes.count); throw error }
-                            queued.remove(bytes.count)
-                            await Task.yield()
+            do {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    for _ in 0..<producers {
+                        group.addTask {
+                            for _ in 0..<16 {
+                                let bytes = Data(repeating: 65, count: 32 * 1024)
+                                queued.add(bytes.count)
+                                if queued.completed > 0 { burst.continuation.yield(()) }
+                                do { try await writer.append(bytes) }
+                                catch { queued.remove(bytes.count, committed: false); throw error }
+                                queued.remove(bytes.count, committed: true)
+                                await Task.yield()
+                            }
                         }
                     }
+                    try await group.waitForAll()
                 }
-                try await group.waitForAll()
+                burst.continuation.finish()
+                let times = try await control.value.sorted()
+                let metrics = (times[15], times[30], times[31])
+                print("OUTPUT_LOAD producers=\(producers) approval_commit_ms p50=\(metrics.0) p95=\(metrics.1) p99=\(metrics.2) queued_output_peak=\(queued.peak)")
+                #expect(metrics.2 < 250)
+                #expect(queued.peak <= 8 * 1024 * 1024)
+                #expect(try await writer.retained() == UInt64(producers * 16 * 32 * 1024))
+            } catch {
+                burst.continuation.finish()
+                control.cancel()
+                _ = try? await control.value
+                await writer.close()
+                throw error
             }
-            let times = try await control.value.sorted()
-            let metrics = (times[15], times[30], times[31])
-            print("OUTPUT_LOAD producers=\(producers) approval_commit_ms p50=\(metrics.0) p95=\(metrics.1) p99=\(metrics.2) queued_output_peak=\(queued.peak)")
-            #expect(metrics.2 < 250)
-            #expect(queued.peak <= 8 * 1024 * 1024)
-            #expect(try await writer.retained() == UInt64(producers * 16 * 32 * 1024))
             await writer.close()
         }
     }
@@ -72,7 +98,14 @@ private final class OutputLoadQueue: @unchecked Sendable {
     private let lock = NSLock()
     private var bytes = 0
     private var maximum = 0
+    private var completedCount = 0
+    var current: Int { lock.withLock { bytes } }
+    var completed: Int { lock.withLock { completedCount } }
     var peak: Int { lock.lock(); defer { lock.unlock() }; return maximum }
     func add(_ count: Int) { lock.lock(); bytes += count; maximum = max(maximum, bytes); lock.unlock() }
-    func remove(_ count: Int) { lock.lock(); bytes -= count; lock.unlock() }
+    func remove(_ count: Int, committed: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        bytes -= count
+        if committed { completedCount += 1 }
+    }
 }

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="860" viewBox="0 0 1320 860" role="img" aria-label="Ploc 비교 검토 v2 ·1320×860 · 독립 후보와 공유 근거"><title>Ploc 비교 검토 v2 ·1320×860 · 독립 후보와 공유 근거</title>
+<rect x="0" y="0" width="1320" height="860" rx="0" fill="#f7f8fa"/>
+<rect x="0" y="0" width="1320" height="40" rx="0" fill="#222b38"/>
+<text x="18" y="23" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#ffffff">설계 검토용 · 합성 자료 · 모델 실행/외부 전송/실제 저장 없음</text>
+<rect x="0" y="40" width="1320" height="48" rx="0" fill="#ffffff"/>
+<text x="18" y="71" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="17" fill="#222831" font-weight="600">Ploc</text>
+<text x="90" y="70" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#57616d">작업 실행·검토    저장된 기록 검색    병렬 작업</text>
+<rect x="440" y="49" width="100" height="30" rx="5" fill="#eef3fc"/>
+<text x="458" y="69" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">비교 검토</text>
+<text x="1205" y="69" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">Android 연결</text>
+<rect x="0" y="88" width="228" height="772" rx="0" fill="#f0f1f3"/>
+<rect x="14" y="103" width="200" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="24" y="122" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">＋ 새 비교</text>
+<text x="22" y="172" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">비교 기록</text>
+<rect x="12" y="188" width="204" height="105" rx="6" fill="#e3ecfa"/>
+<text x="23" y="214" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="14" fill="#222831" font-weight="600">중복 요청 처리 검토</text>
+<text x="23" y="240" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">sample-project · a1b2c3d</text>
+<text x="23" y="262" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#2259b8">비교 가능2/2 · 판단 미작성</text>
+<text x="23" y="282" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">2026. 10. 30. · 합성</text>
+<text x="20" y="810" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">실제 프로젝트 결과가 아닙니다.</text>
+<rect x="229" y="88" width="1091" height="772" rx="0" fill="#ffffff"/>
+<text x="250" y="123" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="21" fill="#222831" font-weight="600">중복 요청 처리 검토</text>
+<text x="1015" y="121" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#57616d">비교 가능2/2 · 판단 미작성</text>
+<text x="250" y="148" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">저장 커밋 a1b2c3d · input syn-input-01 ·3파일 · 미커밋 변경 제외(공통 요청문)</text>
+<rect x="229" y="164" width="1091" height="1" rx="0" fill="#d9dce1"/>
+<rect x="229" y="165" width="1091" height="39" rx="0" fill="#fff4df"/>
+<text x="250" y="189" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#7a4d08">선택 파일 다름 · 최근 관측12:34(합성) · 선택 밖 코드의 동일성은 미판정</text>
+<rect x="250" y="211" width="78" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="260" y="230" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">후보별</text>
+<rect x="337" y="211" width="110" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="347" y="230" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">인용 위치순</text>
+<rect x="1088" y="211" width="93" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="1098" y="230" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">입력 보기</text>
+<rect x="1192" y="211" width="106" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="1202" y="230" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">판단 이력0</text>
+<rect x="229" y="250" width="1091" height="1" rx="0" fill="#d9dce1"/>
+<text x="250" y="276" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="17" fill="#222831" font-weight="600">Codex</text>
+<text x="362" y="276" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">비교 가능한 응답</text>
+<rect x="605" y="254" width="142" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="615" y="273" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">설정·원문 보기</text>
+<text x="250" y="301" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">기본값 선택 · 유효 G-P(합성) · 실제 보고 없음</text>
+<text x="250" y="334" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">▸ 후보 요약 · 모델 작성</text>
+<text x="250" y="361" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">c1 · 후보 분류: 추론</text>
+<text x="795" y="276" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="17" fill="#222831" font-weight="600">Claude</text>
+<text x="907" y="276" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">비교 가능한 응답</text>
+<rect x="1150" y="254" width="142" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="1160" y="273" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">설정·원문 보기</text>
+<text x="795" y="301" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">기본값 선택 · 유효 G-P(합성) · 실제 보고 없음</text>
+<text x="795" y="334" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">▸ 후보 요약 · 모델 작성</text>
+<text x="795" y="361" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">c1 · 후보 분류: 추론</text>
+<rect x="773" y="250" width="1" height="302" rx="0" fill="#d9dce1"/>
+<text x="250" y="390" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="15" fill="#222831">접수 확인 없이 같은 요청을 다시 전송하는</text>
+<text x="250" y="414" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="15" fill="#222831">경로는 중복 실행을 만들 수 있습니다.</text>
+<text x="250" y="494" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">주장 타당성 미판정</text>
+<text x="250" y="525" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">□ 일부 채택 대상으로 선택 · 저장 안 됨</text>
+<text x="795" y="390" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="15" fill="#222831">재시도 전에 접수 확인이 수행되므로</text>
+<text x="795" y="414" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="15" fill="#222831">이 범위는 중복 실행을 방지합니다.</text>
+<text x="795" y="494" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">주장 타당성 미판정</text>
+<text x="795" y="525" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">□ 일부 채택 대상으로 선택 · 저장 안 됨</text>
+<rect x="250" y="435" width="500" height="35" rx="5" fill="#f3f7f4" stroke="#c5d9ce"/>
+<text x="260" y="457" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#226147">Retry.swift:2–3 · 파일·줄·발췌 일치  →</text>
+<rect x="795" y="435" width="500" height="35" rx="5" fill="#fff4df" stroke="#e6cc9e"/>
+<text x="805" y="457" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#7a4d08">Retry.swift:2–3 · 발췌 불일치  →</text>
+<rect x="229" y="552" width="1091" height="240" rx="0" fill="#f8fafd" stroke="#b9c7dc"/>
+<text x="250" y="576" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="14" fill="#222831" font-weight="600">Claude c1 · snapshot syn-01 · Retry.swift:2–3</text>
+<rect x="1095" y="557" width="119" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="1105" y="576" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">이전/다음 인용</text>
+<rect x="1230" y="557" width="66" height="32" rx="5" fill="#ffffff" stroke="#d9dce1"/>
+<text x="1240" y="576" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#2259b8">닫기</text>
+<rect x="229" y="596" width="1091" height="1" rx="0" fill="#d9dce1"/>
+<rect x="700" y="596" width="1" height="196" rx="0" fill="#d9dce1"/>
+<text x="250" y="619" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">모델이 적은 발췌</text>
+<text x="250" y="651" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="14" fill="#222831">lookupReceipt(request.id)</text>
+<text x="250" y="677" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="14" fill="#222831">retry(request)</text>
+<text x="250" y="718" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#7a4d08">! 발췌 불일치 · 같은 위치라도 합의가 아닙니다.</text>
+<text x="250" y="756" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">[보이지 않는 문자 표시] · 원래 bytes 보존</text>
+<text x="722" y="619" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">저장된 입력 · a1b2c3d · 파일 전체4줄(합성)</text>
+<text x="730" y="646" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#222831">1  func retry(_ request: Request) {</text>
+<rect x="719" y="659" width="576" height="51" rx="0" fill="#e4edff"/>
+<text x="730" y="674" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#222831">2      send(request)</text>
+<text x="730" y="698" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#222831">3      retry(request)</text>
+<text x="730" y="730" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#222831">4  }</text>
+<text x="722" y="767" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="11" fill="#57616d">현재 checkout 대신 저장된 커밋 파일을 표시합니다.</text>
+<rect x="229" y="792" width="1091" height="1" rx="0" fill="#d9dce1"/>
+<text x="250" y="817" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#222831" font-weight="600">사람 판단 미작성 · 선택 주장0개</text>
+<text x="250" y="844" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="12" fill="#57616d">인용 일치는 주장의 진실성 확인이 아닙니다.</text>
+<rect x="1175" y="809" width="123" height="32" rx="5" fill="#2259b8" stroke="#d9dce1"/>
+<text x="1185" y="828" font-family="Arial Unicode MS, Apple SD Gothic Neo, sans-serif" font-size="13" fill="#ffffff">판단 작성</text>
+</svg>

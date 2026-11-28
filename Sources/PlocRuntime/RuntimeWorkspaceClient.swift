@@ -114,12 +114,40 @@ public actor RuntimeWorkspaceClient {
     }
     private func submit(_ command: RuntimeCommand) async throws -> RuntimeReceipt {
         lastCommandID = command.commandID
-        do { return try await host.execute(command) }
+        do {
+            let receipt = try await host.execute(command)
+            return command.parallelMutation == nil ? receipt : try await completedParallel(receipt, commandID: command.commandID)
+        }
         catch {
             // This belongs to this invocation even when another explicit call has since run.
             // It carries the original ID, never a replacement command or its payload.
+            if let failure = error as? RuntimeWorkspaceCommandFailure { throw failure }
             throw RuntimeWorkspaceCommandFailure(commandID: command.commandID, failure: error as? RuntimeFailure,
                 message: (error as? RuntimeFailure).map { String(describing: $0) } ?? error.localizedDescription)
+        }
+    }
+    private func completedParallel(_ accepted: RuntimeReceipt, commandID: UUID) async throws -> RuntimeReceipt {
+        var receipt = accepted
+        while true {
+            try Task.checkCancellation()
+            guard receipt.commandID == commandID, receipt.payloadHash == accepted.payloadHash,
+                  receipt.acceptedRevision == accepted.acceptedRevision, receipt.runID == accepted.runID,
+                  receipt.groupID == accepted.groupID, receipt.eventSequence >= accepted.eventSequence else { throw RuntimeFailure.malformed }
+            if let failure = receipt.failure { throw failure }
+            switch receipt.delivery {
+            case .observed: return receipt
+            case .dispatching:
+                let health = try await host.health()
+                guard health.state == .ready else {
+                    throw health.state == .storageBlocked ? RuntimeFailure.storageBlocked : .notReady
+                }
+                try await Task.sleep(for: .milliseconds(100))
+                receipt = try await host.queryReceipt(commandID)
+            case .unknown:
+                throw RuntimeWorkspaceCommandFailure(commandID: commandID, failure: nil,
+                    message: "명령 처리 결과가 불확실합니다. 접수 기록을 조회하세요. 재전송하지 않았습니다.")
+            case .notDispatched, .written: throw RuntimeFailure.malformed
+            }
         }
     }
     public func perform(_ mutation: RuntimeWorkspaceMutation) async throws -> RuntimeReceipt {

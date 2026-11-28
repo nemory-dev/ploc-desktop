@@ -66,6 +66,33 @@ struct RuntimeSpikeDrainTests {
         #expect(!fixture.events.operations.contains("drain"))
     }
 
+    @Test func clientDeadlineDoesNotFailTheHeldHelperDrain() async throws {
+        let fixture = try DrainFixture()
+        defer { fixture.remove() }
+        let client = fixture.client()
+        defer { client.invalidate() }
+        _ = try await client.call("handshake")
+        _ = try await client.call("hold-true")
+        let child = try #require(await fixture.state.child)
+        defer { child.close() }
+        let events = fixture.events
+        let drain = Task { try await client.call("drain", timeout: 0.1, onReply: { events.mark("late-reply") }) }
+        defer { drain.cancel() }
+        try await waitFor { fixture.gate.entered }
+        await #expect(throws: RuntimeFailure.connectionLost) { try await drain.value }
+        // Hold past the old fixture's own deadline, independently of the client's timeout.
+        try await Task.sleep(for: .milliseconds(3_100))
+        #expect(!events.operations.contains("late-reply"))
+        #expect(!events.operations.contains("drain"))
+        #expect(child.openDescriptorCount > 0)
+        fixture.gate.release()
+        try await waitFor { events.operations.contains("drain") && events.operations.contains("late-reply") }
+        #expect(events.operations.filter { $0 == "drain" }.count == 1)
+        #expect(events.operations.filter { $0 == "late-reply" }.count == 1)
+        #expect(child.openDescriptorCount == 0)
+        #expect(kill(child.identity.pid, 0) == -1 && errno == ESRCH)
+    }
+
     @Test(arguments: ["timeout", "cancel", "disconnect"])
     func abandonedDrainReplyCannotCompleteTheClientTwice(mode: String) async throws {
         let fixture = try DrainFixture()
@@ -112,16 +139,13 @@ private func waitFor(_ condition: () -> Bool) async throws {
 private final class DrainGate: @unchecked Sendable {
     private let lock = NSLock()
     private var started = false
-    private var released = false
+    private let releaseSignal = AsyncStream<Void>.makeStream()
     var entered: Bool { lock.lock(); defer { lock.unlock() }; return started }
-    func release() { lock.lock(); released = true; lock.unlock() }
-    private func step() -> Bool { lock.lock(); defer { lock.unlock() }; started = true; return released }
-    func wait() async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while !step() {
-            guard ContinuousClock.now < deadline else { throw RuntimeFailure.connectionLost }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+    func release() { releaseSignal.continuation.finish() }
+    func wait() async {
+        lock.withLock { started = true }
+        var iterator = releaseSignal.stream.makeAsyncIterator()
+        _ = await iterator.next()
     }
 }
 
@@ -147,7 +171,7 @@ private struct DrainFixture {
             requirement = try RuntimeDevelopmentIdentity(executable: URL(fileURLWithPath: CommandLine.arguments[0])).requirement
             let gate = gate, events = events
             state = try SpikeState(root: runtime.root, launcher: runtime.launcher, toolPaths: [:], record: { events.record($0) }, beforeDrain: {
-                try await gate.wait()
+                await gate.wait()
                 if failure == "close" { throw RuntimeFailure.notReady }
             })
             server = SpikeServer(listener: .anonymous(), state: state, requirement: requirement, record: {

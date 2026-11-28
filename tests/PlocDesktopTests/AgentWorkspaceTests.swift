@@ -96,5 +96,6 @@ import Testing
         #expect(await session.stop())
         #expect(!session.running)
         #expect(session.transcript.contains("PTY_OK:True"))
+        #expect(!session.transcript.contains("CLI_EXIT"))
     }
 }

@@ -1,8 +1,597 @@
 # Master Plan — ploc-desktop
 
-> Last Updated: 2026-10-30
+> Last Updated: 2026-11-27
 
 ## Current State
+
+### 보호 내부 잠금 확인과 파일 URL 조회 제거 (2026-11-27)
+
+- 보호 내부를 나눠 백업 제외 조회의 설정 잠금과 파일 URL 생성의 파일 종류 조회/잠금 대기를 확인했다. `RuntimeJournal`의 URL 두 곳에 파일 힌트만 명시했다. 합성 보호 4,096회의 URL 메타데이터 호출은 16,384 → 0으로 실패/성공 대조했고, 실제 `lstat` 24,576·백업 조회 16,384회는 유지했다. [관측·최소 수정·한계](../m7-a3-output-validation.md#2026-11-27-보호-내부-잠금-대기와-불필요한-url-메타데이터-조회-제거)
+- 임시 계측 제거 뒤 관련 62 통과, 기본 전체 553 통과·실제 CLI 2 건너뜀·실패 0이다. 최종 p99는 97.691/33.827/73.583ms다. release 3제품과 ad-hoc/strict 서명 검증도 exit 0이다. **과거 250ms 초과는 미해결**이며 백업 조회 잠금과 RUNNING 상태의 긴 경과를 이번 조회 제거로 모두 설명하지 않는다. 자료는 Git 제외 `.build/diagnostics/p99-protection-20261127`에 보존했다.
+- 다음은 실제 초과가 관측될 때 같은 승인·직전 출력의 내부 호출/스레드 상태를 연결하는 것이다. 무가설 전체 반복·보호 생략·기준 완화는 하지 않는다. 기존 미커밋과 실제 모델·Android 실기·개인 자료·서비스/OS/계정·비용·Git 게시 보류를 유지한다. 아래 11월 26일 인계는 착수 전 상태다.
+
+### SQLite 파일 작업 관측과 다음 보호 검사 조사 (2026-11-26)
+
+- 합성 저널에만 시험용 VFS를 사용해 같은 승인·직전 출력의 파일 작업과 스레드 상태를 연결했다. 두 계측 전체는 각각 553 통과·실제 CLI 2 건너뜀·실패 0이며 최대 p99는 81.965/146.038ms다. 250ms 초과의 원인은 미확정이다. 보호 검사 69.566ms(CPU 0.747ms)의 WAITING/RUNNING 표본을 확인했으나 내부 호출은 분리하지 않았다. [관측·검증·한계](../m7-a3-output-validation.md#2026-11-26-sqlite-파일-작업과-관측-비용-분리)
+- 임시 계측 제거 뒤 착수 파일 402개 hash/Git 상태 일치, 원본 관련 62 통과(3.717초)다. 이번 영구 제품·시험 변경 0이며 문서만 갱신했다. 수집 자료 40개는 소실된 이전 `/tmp` 자료와 별개로 `.build/diagnostics/p99-20261126`에 Git 제외 보존했다.
+- 사용자의 “남은 작업을 시작해줘”에 따라 다음은 보호 검사 내부 호출과 실제 대기 원인을 작은 대조로 좁히는 조사다. 근거가 확인되면 최소 수정·회귀 검증까지 진행한다. 현재 checkout의 기존 미커밋을 유지하고, 실제 모델·Android 실기·개인 자료·서비스/OS/계정·비용·Git 게시 보류는 유지한다.
+- 조사·계측·복원 단계가 누적돼 사전 허용된 새 local/xhigh 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 문서 검증 뒤 편집을 멈추며 새 채팅은 이 절과 상세 검증 문서, 현재 코드·Git 상태를 직접 확인한다. 과거 임시 Swift 사본을 현재 코드에 덮어쓰지 않는다.
+
+### 승인과 직전 출력의 커널 추적 (2026-11-15)
+
+- 동일 스레드의 커널 호출과 `Blocked`·`Runnable`·`Preempted` 분해를 합성 파이프 읽기·파일 동기화·CPU 경쟁으로 검증했다. 전체 추적에서 같은 승인과 직전 출력을 연결했으나 두 구성 모두 250ms 초과는 관측되지 않았다. 이전 초과의 원인과 수정 지점은 미확정이다. 계측 제거 후 관련 62 통과, 기본 전체 553 통과·2 건너뜀·실패 0이었다. [커널 추적 기록](../m7-a3-output-validation.md#2026-11-15-승인직전-출력의-커널-호출과-스레드-상태)
+
+### 승인 p99 초과 새 재현과 분해 (2026-11-14)
+
+- 기본 동시 계측 중 생산자 8의 승인 2건이 365.448/320.435ms였다. 같은 승인에서 actor 진입 전 126.184/124.024ms와 승인 본문 239.247/196.373ms를 연결했다. 진입 대기는 직전 출력 1건과 거의 전부 겹쳤고 본문은 보호 검사·용량 확인·`COMMIT` 여러 구간에 분산됐다. 추가 스레드 표본/CPU 경쟁 대조에서는 250ms 초과가 재현되지 않았다. 과거 250.149292ms 및 특정 수정 지점의 원인은 미확정이다. 임시 계측 제거 후 관련 Swift 62 통과, 전체 동시 553 통과·2 건너뜀·실패 0이었다. [관측 기록](../m7-a3-output-validation.md#2026-11-14-승인-지연-재현--같은-요청의-actor-대기와-저장)
+
+### 파일 보호 ctime 검사 후속 (2026-11-14)
+
+- 독립 합성 저널 576개 동시 대조에서 ctime 실패를 재현했다. 실패 시 초기 Foundation의 백업 제외 설정 뒤 디렉터리 ctime만 바뀌었고 출력·승인 구간의 제품 보호 쓰기는 없었다. 이미 제외된 상태의 시험은 저널을 열기 전에 제외 속성을 동기적으로 준비한다. 같은 부하에서 검사를 통과했고 불필요한 권한 재기록은 두 경로에서 검출했다. 최종 관련 Swift 62 통과, 전체 동시 553 통과·실제 CLI 2 건너뜀·실패 0이다. [관측과 검증](../m7-a3-output-validation.md#2026-11-14-파일-보호-ctime--초기-백업-제외-쓰기와-검사-경합)
+
+### 대형 스냅샷 시험의 XPC 응답 지연 (2026-11-14)
+
+- 대형 스냅샷과 페이지 조회 뒤 시작 명령이 두 번의 Git 캡처를 기다리는 동안 클라이언트 3초 기한이 먼저 끝나는 경로를 합성 지연으로 재현했다. 이후 같은 ID의 영수증과 실행 효과 1개를 확인했다. 잠금 전에는 루트만 조회하고 잠금 뒤 전체 근거를 캡처하도록 변경해 시작 경로의 Git 호출을 16회에서 9회로 줄였다. 관련 Swift 55 통과, 전체 동시 553 통과·실제 CLI 2 건너뜀·실패 0이다. [대조와 검증](../m7-a3-client-validation.md#2026-11-14-대형-스냅샷-시험의-시작-명령-응답-지연)
+
+### PTY 동시 시험과 FD·파일 보호 후속 결과 (2026-11-14)
+
+- PTY 준비 표식은 시작 진단과 같은 스트림에서 찾고, 4 MiB 출력과 2 MiB 입력은 실제 진전이 끊겼을 때 6초 제한을 적용한다. 자식 실행 상한 15초와 전체 바이트·순서·resize·종료 검사를 유지했다. FD 검사는 전용 자식으로 옮겨 다른 시험의 FD 개방 영향과 실제 자식 FD 누수를 각각 대조했다. ctime은 초기 백업 제외와 경로별 실패를 구분하고 합성 32개 및 동일 권한 재기록 대조를 확인했다.
+- GO 보류 대조에서 PTY 두 시험의 0바이트 무진전을 검출했다. 복원 후 관련 Swift 34 통과, 전체 동시 555개 중 553 통과·실제 CLI 2 건너뜀·실패 0. Python 120개 중 118 통과·2 건너뜀. 동시 p99는 60.190/36.156/44.797ms다. 제품 코드 변경 없이 시험 3개를 보완했다. [상세 관측과 검증](../m7-a3-output-validation.md#2026-11-14-pty-동시-시험과-fd파일-보호-후속)
+- 이전 ctime·250.149292ms 초과와 임시 계측 전체에서 별도로 관측한 큰 snapshot XPC `connectionLost`의 원인은 미확정이다. PTY 전체 상한에 가까운 표본은 상세 기록에 남겼다. 아래 인계는 이 채팅의 착수 전 이력이다.
+
+### 새 채팅 인계 — 남은 동시 시험의 조사·수정·검증 (2026-11-14)
+
+- 사용자가 “이어서 해야 할 남은 작업이 있으면 새 세션에서 작업해줘”라고 요청했다. 같은 프로젝트·현재 checkout에서 터미널 대량 출력·부분 쓰기 두 시험부터 실제 실패 경계를 조사하고, FD 개수와 파일 보호 ctime 검사를 각각 근거 있는 작은 대조로 이어간다. 원인을 확인한 경우 최소 수정·관련 회귀·필요한 전체 동시 검증까지 수행한다. 원 채팅은 인계 문서 갱신 뒤 편집을 멈춘다.
+- 직전 실제 결과는 11월 5일 최종 Swift 555개 중 549 통과·2 건너뜀·4 실패이며 네 함수 각각의 단독 실행은 통과했다. Python은 120개 중 118 통과·2 건너뜀이다. 이번 11월 14일에는 맥락·현재 코드·Git 상태를 확인했고 테스트를 재실행하지 않았다. [전체 검증 기록](../m7-a3-output-validation.md#2026-11-05-승인-지연-추적과-전체-동시-대조)을 따른다.
+- 대상은 `terminalFloodYieldsAndDrainsBeforeExit`, `terminalInputResumesPartialWritesInOrderAndResizesPTY` (`tests/PlocDesktopTests/TerminalProcessTests.swift`, 격리 helper는 `TerminalOutputSchedulingTests.swift`), `repeatedSpawnAndSpawnFailureDoNotLeakOSDescriptors` (`tests/PlocRuntimeTests/RuntimeBootstrapTests.swift`), `outputAndApprovalCommitsPreserveUnchangedFileProtection` (`tests/PlocRuntimeTests/RuntimeFileProtectionTests.swift`)다. 터미널은 입력 준비·쓰기·배출·종료 중 최초 미완료 단계를 확인하고, FD 검사는 다른 suite와 공유하는 프로세스 전체 FD 수를 사용한다는 점을 검토한다. ctime과 백업 제외 속성은 실제 변경 시점으로 판단한다.
+- 이전 XPC 시험의 `rejectedExecutable`·서버 거절 대기·receipt 부재 확인은 현재 코드에 남아 있다. 이를 포함해 많은 미커밋 변경을 보존한다. [XPC 수정](../m7-a3-client-validation.md#2026-11-05-병렬-xpc-시험의-파일-복원-시점)과 p99 전체 표식 800/800·승인 96/96 연결은 이전 완료 근거다. 과거 250.149292ms 원인은 미확정이다.
+- **실행 환경 확인이 먼저다.** 11월 14일 현재 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`와 `/private/tmp/ploc-p99-actor-instrument-20261105/P99ActorPOI.instrdst`가 없다. `/private/tmp/ploc-p99-writer-20261105/` 디렉터리는 있지만 `rg --files -uu`로 남은 파일을 찾지 못했다. 11월 8일 전달된 존재 확인은 과거 상태다. 현재 `Package.resolved`·캐시·README·기존 스크립트로 무모델 환경을 확인하고 필요한 도구를 재구성한다. 소실된 로그의 재판정을 주장하지 않는다. 인계 전 현재 비무시 파일의 새 해시와 상태는 `/private/tmp/ploc-followup-handoff-20261114-cdgpdzok` 아래에 저장했다.
+- Android 실기는 계속 제외한다. 합성 로컬 테스트와 원인이 확인된 수정은 진행하며, 실제 모델/자료 전송·개인 DB·서비스 등록·인증서/계정/OS 설정·비용 발생·배포·Git 게시는 기존 보류를 따른다. 설치 CLI는 [정적 검증](../happy-comparison-validation.md#설치-cli-g-p-정적-검증-2026-11-05) 이후 실효 권한 미입증 상태다. 무가설 전체 반복과 timeout·기준 완화로 실패를 닫지 않는다.
+
+### 승인 지연 추적, 병렬 XPC 시험, 설치 CLI 확인 (2026-11-05)
+
+- [승인 지연 검증](../m7-a3-output-validation.md#2026-11-05-승인-지연-추적과-전체-동시-대조). 시험용 writer 식별과 Actor·앱 표식으로 전체에서도 시작 표식 1개, 대상 표식 800/800개, 승인 96/96건을 연결했다. 생산자 1/4/8의 계측 p99는 35.38/6.80/13.04ms였다. 기존 250.149292ms 초과의 원인은 미확정이다.
+- 병렬 작업 화면 시험에서 XPC 시간 초과를 파일 거절로 취급해 진행 중인 첫 명령이 복원된 파일을 읽는 경합을 재현했다. [병렬 XPC 검증](../m7-a3-client-validation.md#2026-11-05-병렬-xpc-시험의-파일-복원-시점)에 재현과 수정을 기록했다. 최종 전체는 555개 중 549 통과·2 건너뜀·4 실패다. 대상 XPC는 통과했고 남은 PTY 2개·FD 개수·파일 보호 ctime은 각각 단독 통과했다.
+- [Happy 설치 CLI 검증](../happy-comparison-validation.md#설치-cli-g-p-정적-검증-2026-11-05). Codex 0.163.0·Claude Code 2.1.306의 도움말·스키마로 확인 가능한 범위까지 검사했다. 비교 본문 전 도구·훅·전송 범위의 실효값은 미입증으로 양쪽 전송 차단을 유지한다. Android USB 실기는 제외했고, Apple 서비스 등록·실제 모델 호출·사용자 실험은 보류 상태다.
+
+### p99 후속 — window 작은 대조 성공·전체 앞부분 유실 (2026-11-04)
+
+- **현재 결과:** [window 수집 정본](../m7-a3-output-validation.md#2026-11-04-남은-p99--window-수집의-작은-성공과-전체-앞부분-유실). 준비 경계를 유지하고 `--window 30s`만 바꾼 작은2시험은PASS·800/800표식·96/96승인 연결·79enqueue쌍/17fast path·유실경고0이다. 이후 기본 동시555개1회는533PASS/2SKIP·20시험36issues·100.957초였고,800개 중662개만 남았다. 요청30초/trace6.469초인데 첫raw표식은4.003초이며 생산자1의초기138개·gate가 빠졌다. **전체 수집 완전성과 과거250.149292ms는 미해결**이다.
+- **다음 범위:** 같은window/전체반복을 멈춘다. SDK가 지원하는 원시 Actor category+자체POI 수집이 후보지만 아직 수집 검증 전이다. window에서는 actor 타입명이 `<private>`라 기존 이름 매칭의 오프라인 연결0/96·0/64다. 먼저 시험 전용 명시적writer 식별 표식과 thread/task/actor 연결을 작은 대조로 검증해야 한다. 제품 결함 특정 전 최적화·executor/host변경·기준완화·개인정보 설정변경은 하지 않는다.
+- **보호/검증:** 임시계측 제거 후402개/status 동일, 최종관련64PASS·3.422초·exit0·p999.857/15.950/10.500ms다. 제품/시험/Package영구변경0·문서4개만갱신, 기록된runner PID/그룹·pinned합성실행파일 잔존0이다. 전체 별도실패는최종관련PASS로닫지 않는다.
+- **첫 자료:** `/tmp/ploc-p99-loss-20261104/research.json`, `observe.py`, 각 `window-{small,full}/boundary-summary.json`·`coverage-audit.json`·`capture-runtime-summary.json`과 정본 첫 절. `actor-only-audit.json`은실패한오프라인후보이며 실제Actor-only수집이아니다. 새기준은 `final-{hashes.json,status.txt}`이며 다음에도 현재파일로 새보호사본을 만든다. 아래 준비경계 인계는이번착수전이력이다.
+- **유지:** 같은checkout/단일agent·pinned/live OFF·승인된sandbox밖합성검증, 기본actor/원본250ms·32승인/userInitiated·1/4/8생산량·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·동기removexattr·소유자식/FD·timeout·기존미커밋과 모든실제CLI/개인/서비스/비용/Git보류를 보존했다.
+
+### 새 채팅 인계 — 준비 경계 검증 후 시작 표식 유실 (2026-11-04)
+
+- **현재 결과:** [준비 경계·유실 정본](../m7-a3-output-validation.md#2026-11-04-남은-p99--전체-시험-전-준비-경계-검증과-시작-표식-유실). 공개 `Trait.prepare`로 실제 helper의 전체 시험 실행 전 trace 준비를 기다리는 경계를 검증했다. 신호 없는30.008초 대조는 시작0개·exit1, 알림 뒤 작은3/3/2시험은 모두PASS·시작전준비 확인이다. 하지만 trace 표식796/797/796개 대 메모리800개로 각각 첫 승인 포함 유실이 있어 **이번 전체555개 실행0회**다. 과거250.149292ms는 미해결이다.
+- **다음 승인 범위:** 기존 “좋아 시작해줘”의 준비절차→대상관측→근거 있는 최소수정 승인 안에서, 준비 경계를 유지하고 시작 표식 유실을 줄이거나 정확히 식별할 수 있는 수집 방식을 작은 대조로 확인한다. 준비 없는 전체반복·같은수집 반복·load만 지연·미확인 필터/버퍼 조작을 해법으로 주장하지 않는다. 제품 결함이 아직 특정되지 않았다.
+- **첫 자료:** `/tmp/ploc-p99-ready-20261103/observe.py`, `P99TraceReadyTrait.swift`, `boundary.py`, `small{,-lean}/boundary-summary.json`, `boundary-small/{boundary-summary.json,capture-runtime-summary.json}`와 정본 첫 절. 공식 Trait/Runner/SwiftPM 소스도 같은 경로에 있다. custom entrypoint는 Darwin에서 적용되지 않았고 `prepare.py`는 실패한 초기시도이므로 그대로 사용하지 않는다. 현재파일에서 새 보호 사본·최소계측을 만든다.
+- **보호/검증:** 계측제거 후402개/status 동일·제품/시험영구변경0, 최종관련64 PASS·4.302초·exit0, p9910.306/11.166/9.631ms다. 이번 차이는 문서4개뿐이고 최종기준은 `/tmp/ploc-p99-ready-20261103/final-{hashes.json,status.txt}`다. 직전 전체555개·550PASS/2SKIP·별도3시험6issues는 이전 이력이며 이번에 재실행하지 않았다.
+- **환경/전환:** `/tmp` wrapper/checkout 일부 소실로 동일내용wrapper·동일 pinned revision을 복구했다(원인미확정). 계정/OS 설정변경0, Package 변경0. 기본 actor/250ms/원본부하·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·동기removexattr·소유자식/FD·기존미커밋/보류를 유지한다. 조사/대조/복원 누적으로 사전허용된 같은checkout 새local/xhigh 단일agent 채팅에 인계한다. 정확한 컨텍스트 비율은 조회하지 못했으며 원 채팅은 생성 뒤 편집을 멈춘다.
+
+### 새 채팅 인계 — 전체 시험 시작 전 trace 준비 절차 검증 (2026-11-03)
+
+- **새 요청/승인:** 사용자가 다음 작업 설명을 확인한 뒤 “좋아 시작해줘”로 실행을 승인했다. 지금 착수할 범위는 실제 `swiftpm-testing-helper`의 전체 시험 시작 전에 수집 준비가 완료되도록 하는 절차의 작은 검증이다. 준비가 입증되면 원본 기본 동시 부하의 승인 구간 관측으로 이어가고, 제품 결함이 특정될 때만 최소 수정·회귀를 수행한다. 추가 승인 대기·새 worktree·병렬 agent 없이 같은 checkout에서 진행한다.
+- **직접 확인:** `/tmp/ploc-p99-enqueue-20261102/final-{hashes.json,status.txt}`402개와 현재 Git 상태가 모두 일치했다. 이번 새 요청 뒤 fresh 시험/계측/제품·시험 수정은 아직 없으며 인계 맥락3개만 갱신한다. 새 보호기준은 `/tmp/ploc-p99-ready-20261103-handoff-{hashes.json,status.txt}`다.
+- **첫 자료/완료 기준:** [runtime 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--기본-actor-runtime-표식과-수집-준비-경계), `/tmp/ploc-p99-enqueue-20261102/capability-observe.py`, `observe-default.py`, `scoped-{toc.xml,signposts.xml,runtime-summary.json}`, `default-{toc.xml,record.log,testing.jsonl}`를 먼저 확인한다. 단독의 notify 준비 대기는 수단 검증이며 원래 기본 동시 재현이 아니다. 전체 시험 시작 전 준비 완료와 대상 표식 보존을 작은 대조로 입증하기 전 전체555개 실행을 반복하지 않는다. 실제 기본 actor/작업량·우선순위·동시 실행을 유지하고 load 하나만 늦추지 않는다. SDK/SwiftPM 공식 실행 경계부터 확인하되 아직 지원된 launcher 방법이 검증됐다고 하지 않는다.
+- **유지할 결과/한계:** 단독 승인96건의79 enqueue/dequeue·17 fast path는 실제 task/thread/스택으로 연결됐다. enqueue 표식은 원자적 삽입 전이다. 기본 동시는 trace 시작이 load 종료보다 늦어 대상 표식0이며90개 유실 경고 집계도 있다. 복합 Thread State Trace는 저장 실패·21시험29 issues로 근거에서 제외했다. 과거250.149292ms·비겹침 공백·state4/빈 표본은 미해결이다. 직전 제품/시험 영구변경0·임시계측 제거·최종관련64 PASS·3.381초, 마지막동시555개·550 PASS/2 SKIP·별도snapshot/FD/projection3시험6 issues·73.470초다.
+- **보호/전환:** 현재 파일로 새 보호 사본을 만들고 과거 임시판을 덮어쓰지 않는다. 제품 Testing import 없이 시험 전용 callback 경계를 유지한다. pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`·live OFF·승인된 sandbox 밖 합성 검증, 원본250ms·32승인/userInitiated·1/4/8×32KiB×16·queued/progressing/전체byte·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·동기removexattr·소유자식/FD 방어·기존 미커밋/timeout을 보존한다. 실제CLI/auth/모델·개인자료/DB·USB/G6·OS/계정·외부서비스/비용·배포·Git게시·비밀값 보류를 유지한다. 정확한 컨텍스트 비율은 조회하지 못했으나 여러 조사/계측/복원 단계가 누적돼 사전 승인된 새 local/xhigh 채팅으로 인계한다. 원 채팅은 생성 뒤 편집을 멈춘다.
+
+### p99 후속 — runtime 큐 경계 확인과 수집 준비 미해결 (2026-11-02)
+
+- **확인:** [새 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--기본-actor-runtime-표식과-수집-준비-경계). 기본 actor를 유지한 단독 관측에서 승인 96건을 task ID로 연결했다. 79건은 runtime enqueue/dequeue, 17건은 같은 thread의 tryLock/state2/switch 스택으로 fast path를 확인했다. enqueue 표식은 원자적 큐 삽입 전이며, 두 표식 차이를 순수 큐 체류/CPU 대기 전체로 해석하지 않는다.
+- **한계:** 기본 동시에서는 수집 준비가 load 종료보다 늦어 대상 표식이 0개다. trace 저장 성공과 다른 runtime 행 16,340개를 승인 관측 성공으로 세지 않는다. 복합 Thread State Trace는 저장 실패·21시험 29 issues라 근거에서 제외했다. 과거 250.149292ms·진입 공백과 state4/빈 표본은 미해결이다. 다음은 실제 SwiftPM helper의 전체 시험 시작 전 수집 준비 경계부터이며, load만 늦추거나 준비 없는 전체 반복을 재현으로 부르지 않는다.
+- **검증/보호:** 최종 제품·시험 영구 변경 0, 임시 계측 제거·402개/status 동일, 관련 64 PASS·3.381초다. 마지막 기본 동시는 555개·550 PASS/실제CLI 2 SKIP·snapshot/FD/projection 3시험 6 issues·73.470초·p99 56.860/51.220/73.066ms다. 단독 1 PASS·3.607초는 수단 검증이다. 이번 차이는 문서 4개이며 새 기준은 `/tmp/ploc-p99-enqueue-20261102/final-{hashes.json,status.txt}`다. pinned wrapper/live OFF·단일 agent/같은 checkout·동기 removexattr/원본 계약·미커밋/보류를 유지한다. 아래 인계는 이번 착수 전 기록이다.
+
+### 새 채팅 인계 — actor 실행 큐 경계와 누락 표본 후속 (2026-11-02)
+
+- **새 요청/승인:** 사용자가 “남은 작업 이어서 해줘”라고 요청했다. runtime enqueue부터 actor 실행까지 식별 가능한 관측 경계와 누락된 진입 공백 표본 확보 방법을 조사하고, 근거 있는 작은 관측 하나→필요한 최소 수정→회귀/기본 동시 검증을 이어간다. 추가 승인 대기·새 worktree·병렬 agent 없이 같은 checkout에서 진행한다.
+- **직접 확인:** 직전 `/tmp/ploc-p99-state-20261102-final-{hashes.json,status.txt}`402개와 Git 상태가 현재에 모두 일치했다. 이번 새 요청 뒤 fresh 시험/계측/제품·시험 수정은 아직 없다. 인계 맥락3개만 갱신하며 새 보호기준은 `/tmp/ploc-p99-enqueue-20261102-handoff-{hashes.json,status.txt}`다.
+- **첫 자료:** [승인/스레드 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--승인-구간과-같은-스레드의-상태-연결), `/tmp/ploc-p99-state-20261102-full-{events,summary,linked}.json`, `P99StateProbe.swift`, `analyze.py`. 승인 본문76.651ms/CPU4.578ms·state1 6개, commit27.019ms/CPU0.262ms·state1 3개는 이번 관측의 CPU 배정 지연 기여 근거다. 두 표본 사이 전체를 scheduler 대기로 환산하지 않는다. state4/빈 표본도 있다.
+- **핵심 미확정:** 출력 본문 비겹침 최대 공백11.657ms에는 sampler 자체 표본이 없다. Dispatch timer 목표2ms 대비 실제 간격 최대79.053ms, 표식 기록 지연 최대3.331ms다. `before-await`는 runtime enqueue 표식이 아니며, 나중에 진입한 thread가 공백 동안 승인 task를 배정받았다는 근거도 없다. 실제 기본 actor 경로를 유지할 수 있는 관측 수단을 Swift runtime/SDK·공식 소스에서 먼저 확인한다. 사용자 정의 executor·전용 host를 도입해 관측 대상 자체를 바꾸거나 같은 timer/전체PASS를 반복하지 않는다. 수집기 자체 scheduling·clock/lock/커널 조회 영향과 표본 한계를 기록한다.
+- **보존/검증 이력:** 과거250.149292ms는 미해결이다. 직전 제품/시험 영구변경0·임시계측제거·402개동일·최종관련64PASS·3.384초다. 기본동시555개·551PASS/2SKIP·별도부분stdin/FD2시험2issues·68.277초, p9976.662/71.064/35.402ms다. 다른 실패와 합치거나 과거 원인 해결로 닫지 않는다. 현재 파일로 새 보호 사본을 만든 뒤 최소 계측을 준비하며 과거 임시판으로 덮어쓰지 않는다. 제품 Testing import 없이 시험 전용 callback 경계를 유지한다.
+- **실행/전환:** pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, live OFF, 이미 승인된 sandbox 밖 합성 검증이다. 원본250ms·32승인/userInitiated·1/4/8×32KiB×16·queued/progressing/전체byte·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·동기removexattr 시험·소유자식/FD 방어·기존미커밋을 보존한다. 실제CLI/auth/모델·개인자료/DB·USB/G6·OS/계정·서비스/비용·배포·Git게시·비밀값 보류다. 정확한 컨텍스트 비율은 조회하지 못했으나 이전 계측/분석/검증이 누적돼 새 local/xhigh 채팅으로 전환한다. 원 채팅은 생성 뒤 편집을 멈추며 전체이력 fork는 하지 않는다.
+
+### p99 후속 — 승인 구간과 스레드 상태 관측 완료 (2026-11-02)
+
+- **현재:** [새 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--승인-구간과-같은-스레드의-상태-연결). 승인 본문76.651ms/CPU4.578ms의 같은 스레드에서state1 6개, 그중commit27.019ms/CPU0.262ms에서state1 3개를 연결했다. 실행 가능 스레드의 CPU 배정 지연 기여 근거이며 wall−CPU 전체/과거250.149292ms 원인 확정은 아니다. actor 진입의 출력 비겹침 최대11.657ms에는 수집 표본이 없어 미확정이다.
+- **검증:** 계측 점검3 PASS·1.492초, 기본동시555개·551PASS/2SKIP·별도부분stdin/FD2시험2issues·68.277초·exit1, p9976.662/71.064/35.402ms다. 임시계측 제거/재빌드 후 관련64 PASS·3.384초·exit0이며 기존 실패를 해결로 닫지 않는다. 첫 Swift6 C 전역 import 빌드 오류는 시험 전 실패로 분리했고 보정 계측/최종 helper의 Testing 의존성은 없다.
+- **변경/보호:** 제품/시험 영구변경0·문서4개갱신. 착수/복원/최종검증 뒤402개/status 동일 확인, 새 기준 `/tmp/ploc-p99-state-20261102-final-{hashes.json,status.txt}`다. 동기removexattr·원본250ms/작업량·내구성/보호/FD·기존미커밋/보류를 유지한다.
+- **남은 경계:** `before-await`는runtime enqueue가 아니고 진입 전 worker에 task 배정 여부를 모른다. timer 실제 간격최대79.053ms/표식기록지연최대3.331ms와 관측 교란을 정본에 기록했다. 다음은 enqueue/actor 실행 전환과 공백 표본 확보 방법의 검토부터이며, 같은 계측 반복·추측 최적화·host격리·기준/timeout 완화는 하지 않는다. pinned wrapper/live OFF·같은checkout/단일agent 및 실제CLI/개인/USB/OS/서비스/비용/Git 보류 유지. 아래 인계는 이번 착수 전 이력이다.
+
+### 새 채팅 인계 — 승인 진입·저장 지연과 스레드 상태 연결 (2026-11-02)
+
+- **새 요청:** 사용자가 “좋아 다음 작업 해줘”로 후속 실행을 승인했다. 승인 자체의 actor 진입 공백/본문 지연과 같은 순간의 executor/thread 상태를 연결하는 가설 하나의 작은 관측부터 진행한다. 근거가 있으면 최소 수정→회귀/기본 동시 검증까지 이어가며 추가 승인 대기로 멈추지 않는다.
+- **직접 확인:** `/tmp/ploc-p99-return-20261102-final-{hashes.json,status.txt}`402개/status가 현재와 전부 일치했다. 이 새 요청의 fresh시험/계측/제품·시험 수정은 아직 없다. 이번 인계는 맥락3개만 갱신하며 새 기준은 `/tmp/ploc-p99-state-20261102-handoff-{hashes.json,status.txt}`다.
+- **첫 자료:** [직전 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--git-정리와-호출-재개-구간-분해), `/tmp/ploc-p99-return-20261102-scoped-{events,summary}.json`. 생산자1 최대104.4225ms에서 actor대기48.581833ms 중 출력본문 겹침26.768208ms/승인본문55.849917ms를 관측했다. 차이21.813625ms 전체를 scheduler로 단정하지 않는다. Git 긴 후반 구간은 자식 처리 함수 반환 뒤에 집중됐지만 최종 task 완료 처리/호출 재개 대기의 비율은 미확정이다.
+- **보존할 상태:** 과거250.149292ms는 미해결이다. 직전 영구제품/시험변경0·계측제거/402개동일·최종관련64PASS·3.483초다. 기본동시 두 관측은 각555개·551PASS/2SKIP·별도2시험실패(2/7issues)였고 자세한 근거는 정본에 있다. 새 비초과PASS/이미 반환한 Git 수/testStarted/준비 큐 대기로 과거 원인을 확정·배제하지 않는다. 전체PASS 반복·추측 최적화·기준/timeout 완화는 하지 않는다.
+- **실행/전환:** pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, live OFF, 승인된 sandbox 밖 합성 관측이다. 원본250ms·32승인/userInitiated·1/4/8×32KiB×16·실제queued/progressing/전체byte·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·동기removexattr 시험·소유자식/FD 방어·모든 미커밋을 유지한다. 실제CLI/auth/모델·개인자료/DB·USB/G6·OS/계정·서비스/비용·배포·Git게시·비밀값 보류다. 정확한 컨텍스트 비율은 조회하지 못했으나 여러 계측/대조/검증 단계가 누적돼 같은 checkout 새 local/xhigh 채팅으로 전환한다. 원 채팅은 생성 뒤 편집을 멈추고 전체이력fork/새worktree/병렬agent는 사용하지 않는다.
+
+### p99 후속 — Git 정리와 호출 재개 구간 분해 (2026-11-02)
+
+- **현재:** 과거250.149292ms 원인은 미해결이다. [새 관측 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--git-정리와-호출-재개-구간-분해)에서 긴 Git 후반 구간이 자식 처리 함수 반환 뒤에 집중됨을 확인했다. 결과 처리/FD close의 실행 부하로 세지 않는다. 최종 task 완료 처리와 호출 재개 대기는 아직 합쳐져 있어 전부 순수 scheduler 대기라고 단정하지 않는다.
+- **실제 관측:** 함수 경계 대조의 완료 Git407/278건에서 함수 반환→호출 재개 중앙값43.373/11.187ms, 자식 처리 본문 마지막 defer→함수 반환 최대0.006/0.043ms다. 승인 p99104.423/60.012/48.746ms·생산자1 actor대기48.582ms 중 출력본문 겹침26.768ms/승인본문55.850ms다. 새 비초과 관측을 과거 실패 원인 해결/후보 배제로 쓰지 않는다.
+- **검증:** 계측 점검3PASS를 각 대조 앞에 수행했다. 첫 기본동시555개·551PASS/2SKIP·terminal2시험2issues·68.384초, 함수경계 기본동시555개·551PASS/2SKIP·부분stdin/병렬projection2시험7issues·68.081초다. 두 실행은 새 경계 검증이며 전체 안정성PASS가 아니다. 계측 제거 뒤 재빌드한 관련64개(기존62+Git대표2)는PASS·3.483초·exit0다.
+- **변경/보호:** 제품/시험 영구변경0, 문서4개만 갱신했다. 착수/계측제거 뒤402개 해시/status가 동일했다. 최신 기준 `/tmp/ploc-p99-return-20261102-final-{hashes.json,status.txt}`를 다음 착수 때 직접 대조한다. 임시 사본으로 현재 파일을 무조건 덮어쓰지 않는다. 동기removexattr 시험·모든 기존 미커밋·원본250ms/작업량·내구성/보호/FD 경계는 유지했다.
+- **다음 질문:** 승인 자체의 actor 진입 공백/본문 지연과 같은 순간의 executor/thread 상태를 연결할 관측이다. 이미 반환한 Git 호출 수·testStarted·준비 큐 대기를 CPU 부하로 세거나 전체PASS 반복/추측 최적화로 닫지 않는다. pinned wrapper·live OFF·단일agent/같은checkout, 실제CLI/개인/USB/OS/외부서비스/비용/배포/Git게시/비밀값 보류를 유지한다. 아래는 이전 인계/관측 이력이다.
+
+### 새 채팅 인계 — p99 실제 단계 연결 후 Git 종료·재개 경계 (2026-11-02)
+
+- **현재/승인 유지:** 남은 250.149292ms 초과는 미해결이다. 실제 단계 연결 → 가설 검증 → 근거가 있을 때만 최소 수정 → 회귀/기본 동시 검증을 계속한다. 추가 승인 대기 없이 단일 agent/같은 checkout으로 이어간다. 이번 제품/시험 영구 변경은 0이며, 계측 제거 뒤 착수 402개 해시/status 전부 일치를 확인했다.
+- **새 근거:** [상세 정본](../m7-a3-output-validation.md#2026-11-02-남은-p99--실제-git저장-단계-연결). 승인 96건을 연결했으나 p99 67.106/55.064/30.892ms로 초과는 비재현이다. 생산자 1 최대는 actor 대기 0.015ms/본문 67.101ms, 생산자 8 최대는 대기 22.791ms 중 출력 본문과 20.785ms가 겹쳤다. Git spawn/자식 종료 관측/호출 반환, fixture 큐, journal 저장을 나눴다. 새 관측에서 큐를 기다린 39/39/37개를 과거 실패 후보에서 배제하지 않는다.
+- **다음 작은 질문:** Git 자식 종료 관측 뒤 결과 처리/FD cleanup/worker 반환/호출 task 재개가 한 구간이다. `/tmp/ploc-p99-stages2-20261102-linked-stages.json`, `summary.json`, `events.json`과 호출 코드를 먼저 읽고 실제 부하와 재개 대기를 나눌 가설 하나의 작은 대조를 설계한다. testStarted/자식 대기 전체를 CPU 부하로 세거나 전체 PASS·고정 8 journal 반복/추측 최적화로 닫지 않는다. 기록된 구간은 계측/스케줄링도 포함하며 과거 250ms 순간의 근거가 아니다.
+- **검증:** 첫 계측은 제품 모듈의 Testing import로 helper exit -6을 유발해 무효 분리했다. test-only ID callback으로 보정하고 service/parent/app의 Testing 의존성 없음과 대상 3 PASS를 확인했다. 보정 기본 동시 555개·552 PASS/실제 CLI 2 SKIP·기존 부분 stdin 1 issue·70.787초·exit1이다. 계측 제거 후 재빌드한 최종 관련 62개는 PASS·3.553초·exit0이며 파일 보호 2개를 포함한다. 전체 동시 안정성/p99 해결 완료는 아니다.
+- **새 착수 보호:** `/tmp/ploc-p99-stages2-20261102-final-hashes.json` 402개와 같은 접두사의 `final-status.txt`를 직접 대조한다. 검증 문서 1개/맥락 3개만 변경했다. `instrument.py`는 첫 잘못된 Testing import 버전이므로 그대로 재실행하지 않고, 과거 사본으로 현재 파일을 덮어쓰지 않는다. 최신 동기 removexattr 시험/모든 기존 미커밋을 보존한다.
+- **실행/경계:** pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, live opt-in OFF, 승인된 sandbox 밖 합성 검증이다. 원본 250ms·32승인·생산자1/4/8×32KiB×16·queued/progressing/전체byte·단일 INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·소유 자식/FD 방어를 보존한다. ctime·부분stdin/FD/병렬projection·비교 대기는 별도다. 실제 CLI/auth/모델·개인자료/DB·USB/G6·계정/OS·서비스/비용·배포·commit/push/PR·비밀값 보류를 유지한다.
+- **전환:** 정확한 컨텍스트 비율은 조회하지 못했지만 여러 단계가 누적돼 새 local/xhigh 채팅에 인계하며, 생성 뒤 원 채팅은 편집을 멈춘다. 아래는 이전 이력이다.
+
+### 새 채팅 인계 — 남은 p99의 실제 실행 단계 조사 재개 (2026-11-02)
+
+- **새 요청/승인:** 사용자가 다음 작업인 승인 저장 p99 초과 조사 착수를 승인했고, 컨텍스트가 차면 새 채팅에서 이어가라고 요청했다. 실패 구간의 실제 Git·출력·저장 작업 연결 → 가설 하나의 작은 관측 → 근거가 확인되면 최소 수정 → 회귀/기본 동시 검증 순서다. 단순 전체 PASS 수집·추측 최적화·기준/timeout 완화로 닫지 않는다.
+- **착수/전환:** `/tmp/ploc-backup-protection-20261102-final-hashes.json`402개와 `final-status.txt`가 현재 checkout에 전부 일치함을 새 요청 뒤 확인했다. 이번 요청의 fresh 시험/계측/제품·시험 수정은 아직 없다. 이 채팅에 여러 진단 단계가 누적돼 같은 checkout 새 local/xhigh 채팅으로 넘기며, 생성 뒤 원 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 못했다. 전체 이력 fork·새 worktree·병렬agent 없이 진행한다.
+- **첫 자료:** [p99 직전 정본](../m7-a3-output-validation.md#2026-11-01-남은-p99--실제-초과-로그의-후보-집합과-시각-관측)과 `/tmp/ploc-p99-recurrence-parallel.log`의250.149292ms 사건. 출력상 후보123개는 `/tmp/ploc-p99-concurrency-old-candidates.json`, 이후 비초과 관측의 후보/연결은 `followup-candidates.json`·`summary.json`(동일 접두사)이다. 과거 최대 승인번호/정확한 시각은 없어 로그만으로 복원할 수 없다. 새 관측에서 준비 큐 대기였던37개를 과거 실패에서 배제하거나 남은75개를 실행 부하로 확정하지 않는다. 다음은 후보의 실제 실행 단계를 연결하는 관측 설계다.
+- **직전 완료/보존:** 백업 제외 복구 시험의 false setter를 동기 `removexattr` 손상 주입으로만 바꿨다. 제품 변경0, 최종 관련62 PASS·3.539초, 단독2/독립32사례 PASS·복구 생략 음성 대조8 issues다. 같은 journal 반복의 손상 전제 실패와 ctime는 별도다. [상세 근거](../m7-a3-output-validation.md#2026-11-02-백업-제외-복구-시험--지연된-속성-해제와-동기-손상-주입)·QUALITY-042를 보존하며 p99 원인으로 합치지 않는다.
+- **검증/경계:** pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, live opt-in OFF, 이미 승인된 sandbox 밖 합성 실행을 따른다. 원본250ms·32건·생산자1/4/8×32KiB×16·실제 queued/progressing/전체byte·단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·backup/권한·소유 자식/FD 방어와 모든 미커밋을 보존한다. 부분stdin/FD/병렬projection·비교 상태 대기는 별도다. 실제CLI/auth/모델·개인자료/DB·USB/G6·OS/계정·외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류를 유지한다.
+- **새 보호기준:** 이번에는 맥락3개만 갱신한다. 다음 채팅은 `/tmp/ploc-p99-stages-20261102-handoff-hashes.json`402개와 같은 접두사의 `handoff-status.txt`를 직접 대조한 뒤 이어간다. 이전 임시 계측 생성기를 그대로 재실행하거나 이전 착수 사본으로 현재 파일을 덮어쓰지 않는다. 아래는 완료/과거 이력이다.
+
+### 백업 제외 복구 시험 — 손상 주입 경합 수정·회귀 완료 (2026-11-02)
+
+- **원인/수정:** 합성 시각 계측에서 제품의 true 복구와 commit 직후 xattr 존재를 확인한 뒤0.298958ms 후 속성이 사라졌다. API 단독/getxattr 관측에서도 setter 반환 뒤 실제 재변경을 확인했다. 시험의 false setter를 동기 `removexattr` 손상 주입으로만 바꾸고 원래 false/true·권한·저장 검사를 보존했다. 제품 `RuntimeJournal`·별도 ctime 시험은 착수와 동일하다. [상세 근거/한계](../m7-a3-output-validation.md#2026-11-02-백업-제외-복구-시험--지연된-속성-해제와-동기-손상-주입)·QUALITY-042를 따른다.
+- **검증:** 원래 주입의128회 진단15 issues→시각 계측 첫 반복1 issue. 최소 수정 단독2 PASS·독립32사례 PASS, 복구 호출 생략 음성 대조는 제외4/권한3/저장1 모두 실패했다. 최종 관련62 PASS·3.539초·exit0. 같은 journal 재사용 진단은 이전 true 재반영으로 손상 전제에서 실패해 PASS로 세지 않는다. 전체 동시/release/모바일 등은 이번 시험 전용 변경에서 재실행하지 않았다.
+- **남은 경계:** p99 250.149292ms와 ctime·부분stdin/FD/병렬projection·비교대기는 별도 미해결이다. 기존402개 기준에서 시험1개+상세 문서1개+맥락3개만 변경하며 기존 미커밋/보호/보류를 유지한다. 아래 인계는 착수 전 이력이다.
+
+### 새 채팅 인계 — 백업 제외 속성 복구 실패의 독립 조사 (2026-11-02)
+
+- **새 요청/승인:** 사용자는 단독 재현된 백업 제외 속성 복구 실패부터 별도로 원인 조사하고, 근거가 확인되면 최소 수정과 회귀 검증까지 진행하라고 요청했다. p99는 미해결로 유지하고 기존 변경을 보존한다. 새 승인 대기를 만들지 않는다. 조사 → 근거 있는 최소 수정 → 회귀 검증 → 정리 순서다.
+- **착수 상태:** 이전 `/tmp/ploc-p99-concurrency-20261101-final-hashes.json` 402개와 `final-status.txt`가 현재 checkout과 전부 일치함을 새 요청 뒤 직접 확인했다. 아직 새 fresh 시험·계측·제품/시험 수정은 없다. 앞선 조사가 누적된 작업 경계이므로 같은 checkout 새 local/xhigh 채팅으로 전환하고 생성 뒤 원 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 못했다.
+- **첫 근거:** [직전 관측 정본](../m7-a3-output-validation.md#2026-11-01-남은-p99--실제-초과-로그의-후보-집합과-시각-관측)의 ‘복원·검증과 분리한 새 실패’. `/tmp/ploc-p99-concurrency-final-related.log`: 62개 중 파일 보호 복구1실패/3 issues·3.225초. `/tmp/ploc-p99-concurrency-protection-check.log`: 단독2개 중 동일복구1실패/4 issues·0.055초. 실패는 `RuntimeFileProtectionTests.changedFileProtectionIsRecheckedAndRestoredBeforeCommit` 60행의 `isExcludedFromBackup == true` 기대이며, 출력에 각 경로가 없어 디렉터리/DB/WAL/SHM 중 실패 경로는 아직 미확정이다.
+- **조사 출발점:** `tests/PlocRuntimeTests/RuntimeFileProtectionTests.swift`와 `Sources/PlocRuntime/RuntimeJournal.swift`의 `transaction`/`protectFiles`를 직접 확인한다. 시험은 네 경로의 제외 속성을 false로 바꾸고 파일 권한을0400으로 만든 뒤 다음 출력 commit의 true/0600 복구를 검사한다. 제품은 매 transaction 전/후에 identity·실제 권한·URL resource cache 제거 후 제외 속성을 검사/복구한다. 특정 cache·속성 API 또는 실제 디스크 상태 문제라고 아직 확정하지 말고, 합성 경로별 관측과 필요시 공식 문서로 원인을 구분한다. 별도 ctime 실패도 같은 원인으로 합치지 않는다.
+- **검증/보존:** pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, live opt-in OFF, 이미 승인된 sandbox 밖 합성 검증을 사용한다. 이전 단독 명령은 `test --skip-build --filter RuntimeFileProtectionTests`이며 변경 후에는 빌드를 생략하지 않는다. 기존 단일INSERT·WAL/FULL/fullfsync·receipt·DB identity·소유 자식/FD·백업제외/권한 방어를 유지한다. p99 계약과 과거250.149292ms 미해결, 부분stdin/FD/병렬projection·비교대기는 별도다. 근거 없는 timeout/기준 완화·sleep·보호 검사 제거·host격리·전체직렬화 금지다.
+- **전환 보호기준/경계:** 이번에는 맥락3개만 갱신한다. 다음 착수 기준은 `/tmp/ploc-backup-protection-20261102-handoff-hashes.json` 402개와 같은 접두사의 `handoff-status.txt`다. 단일 agent·같은 checkout·새 worktree/전체이력fork/병렬agent0. 실제CLI/auth/모델·개인자료/DB·USB/G6·계정/OS·외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류를 유지한다. 아래는 이전 p99 조사 이력이다.
+
+
+### 남은 p99 — 기존 실패 후보·시각 관측, 별도 보호 회귀 실패 (2026-11-01)
+
+- **현재:** [실제 초과 후보·시각 관측](../m7-a3-output-validation.md#2026-11-01-남은-p99--실제-초과-로그의-후보-집합과-시각-관측)을 마쳤지만250.149292ms 원인/해법은 미해결이다. 추가 제품/시험 변경0이며 임시2파일 계측을 제거하고 착수402개 byte 동일을 확인했다. 기존 변경과 모든 보류를 보존했다. 아래 인계/다음 작업은 이전 이력이다.
+- **근거/한계:** 과거890→918행의 출력상 후보123개(대상 포함)를 집계했다. 정확한 승인번호/시각이 없고 stream 버퍼링·시험 내 대기가 있어 배타 후보로 볼 수 없다. 같은 기본 임시 경로의 새 관측에서 승인96개를 연결했으나 p9989.112/56.262/46.385ms로초과는 미재현이다. 생산자8 최대에 과거 후보112개 수명이 겹쳤고37개는 fixture 준비 큐 대기였다. 남은75개도 실행 부하 확정이 아니며 과거 실패에서37개를 배제하지 않는다.
+- **실제 검증:** 계측 기본 동시555개·551PASS/실제CLI2SKIP·파일보호ctime/전역FD2 issues·79.291초·exit1. 복원·재빌드 뒤 관련62개·61PASS/파일보호복구1실패3 issues·3.225초·exit1. 별도 보호2개도1PASS/동일복구1실패4 issues·0.055초·exit1이다. 현재 회귀PASS가 아니다. 추가 무계측 전체/release/Python/모바일/UI는 실행하지 않았다.
+- **다음:** p99는 후보의 실제 Git/출력/저장 구간을 더 연결해야 하며 무가설 전체PASS/고정부하 반복·추측 수정은 하지 않는다. 새 `changedFileProtectionIsRecheckedAndRestoredBeforeCommit`의 백업 제외 속성 실패는 독립 재현 사건으로 유지하고 이번에는 수정하지 않았다. ctime·부분stdin/FD/병렬projection·비교대기도 분리한다. 자료는 `/tmp/ploc-p99-concurrency-{old-candidates,followup-candidates,summary}.json`과 정본의 로그 목록이다.
+
+
+### 새 채팅 인계 — 실제 p99 초과의 동시 시험 집합·구간 조사 (2026-11-01)
+
+- **새 요청:** 사용자는 실제 p99 초과 당시의 동시 시험 집합/구간부터 좁혀 조사하고, 근거가 확인되면 최소 수정과 회귀·기본 동시 검증까지 진행하라고 요청했다. 다른 실패는 분리하고 기존 변경을 보존하며 컨텍스트가 길면 새 채팅으로 인계한다. 앞선 조사·대조·검증이 누적된 작업 경계라 같은 checkout의 새 local/xhigh 채팅으로 넘긴다. 정확한 컨텍스트 비율은 조회하지 못했다. 생성 뒤 이 채팅은 편집을 멈춘다.
+- **첫 근거/조사:** `/tmp/ploc-p99-recurrence-parallel.log:941`의 생산자8 p99250.149292ms·942행 기대실패·1398행555개/85.632초/10 issues부터 당시 load시험 시작/생산자 단계/동시 시험 start·finish를 대조한다. 앞선 파일보호 수정 전 사건은 `/tmp/ploc-launcher-ready-parallel.log:825`의 생산자1 p99276.333334ms·826행 실패·1364행553개/97.689초/2 issues이며 서로 다른 코드 상태를 같은 사건으로 합치지 않는다. 출력 순서·시험 총 소요시간만으로 승인1건의 정확한 시간 구간이나 경쟁 원인을 확정하지 않는다. 기존 로그에서 확인 가능한 후보 범위와 누락 정보를 먼저 구분하고, 필요한 최소 관측을 설계한다. **새 요청 뒤 fresh실행/새 계측/원인/수정은 아직 없다.**
+- **직전 실제 상태:** [생산자 단계 정렬 대조 정본](../m7-a3-output-validation.md#2026-11-01-남은-p99--생산자-단계-정렬-대조)은6단계가 실제 겹쳤지만 고정8journal 부하에서 같은 프로세스 쪽의 일관된 악화가 없었다. 전체555개 부하/원본 임시 경로·환경의 재현이 아니며250ms 원인은 미해결이다. 추가 제품/시험 변경0·임시시험 제거. 관련62PASS·3.421초; 최종 무계측555개·550PASS/실제CLI2SKIP·별도3시험6 issues·79.163초·p9978.867458/37.303125/50.970459ms다. PASS를 추가 수집하거나 고정 부하만 키우지 않는다.
+- **보호/검증:** `/tmp/ploc-p99-aligned-20261101-final-hashes.json`402개와 `final-status.txt` 전부 일치를 새 요청 뒤 직접 확인했다. 이번 인계는 맥락3개만 변경하며 제품/시험은 보존한다. 다음 착수 기준은 `/tmp/ploc-p99-concurrency-20261101-handoff-hashes.json`402개와 같은 접두사의 `handoff-status.txt`다. 검증은 pinned `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`·live opt-in OFF·승인된 sandbox 밖 합성 실행을 따른다.
+- **변경 경계:** 원본 승인32/userInitiated·생산자1/4/8×32KiB×16·첫commit 뒤 실제 queued/progressing 겹침·250ms/8MiB/전체byte·단일INSERT/내구성/receipt/DB identity·소유자식/FD를 보존한다. 근거 없는 host격리·기준/timeout 완화·sleep/throttle·전체직렬화·추가최적화는 하지 않는다. 부분stdin/FD/병렬projection·비교 상태 대기 등은 별도 미해결이다. 새 worktree/전체이력fork/병렬agent0, 실제CLI/auth/모델·개인자료/DB·USB/G6·계정/OS·외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류를 유지한다.
+
+### 남은 p99 — 생산자 단계 정렬 대조 후 미해결 (2026-11-01)
+
+- **현재:** 인계 보호402개와 status 전부 일치를 확인하고, 앞선 생산자 단계 불일치를 고정 부하의 동시 runner 대조로 보완했다. 제품/시험 영구 변경0이며 기존 파일 보호 최소 수정·모든 미커밋을 보존했다. [상세 정본](../m7-a3-output-validation.md#2026-11-01-남은-p99--생산자-단계-정렬-대조)을 따른다. 과거 무계측250.149292ms 초과의 원인·해법은 미해결이다.
+- **근거/한계:** 양쪽 모두 원본 승인32/userInitiated·생산자1/4/8 조건을 유지하고, 한쪽의 독립 journal8개 고정 추가 부하를 두 회차에서 서로 바꿨다. 6단계의 실제 승인/출력이 겹쳤으며 시작 시차≤0.032ms다. p9910.884~34.887ms, 부하와 같은 프로세스인 쪽이 일관되게 느리지는 않았다. 전체555개 부하·기본 임시 경로/환경을 그대로 재현한 것은 아니므로 프로세스 내부 경쟁을 배제하거나 host격리를 해법으로 채택할 근거는 아니다.
+- **최신 실제 검증:** 임시 진단시험 제거 뒤 보호402개 전부 byte 동일을 재확인했다. 관련62 PASS·3.421초·exit0. 최종 무계측 기본 동시555개·550 PASS/실제CLI2 SKIP·별도3시험6 issues·79.163초·exit1이며 p9978.867458/37.303125/50.970459ms는PASS다. 부분stdin대기1·전역FD1·병렬projection4 issues를 별도 유지하고 비교 상태 대기도 닫지 않는다. 로그는 `/tmp/ploc-p99-aligned-final-{related,parallel}.log`다.
+- **다음:** 같은 작은 부하/전체 PASS를 반복하거나 최적화를 추가하지 않는다. 실제 초과가 있던 기본 동시 실행의 동시 시험 집합/구간을 좁힐 관측 설계부터 필요하다. 원본 경로/환경까지 맞춘 후보 부하를 단계 정렬 대조에 넣어야 현재 근거와 실제 실패를 연결할 수 있다. 새 원인 근거 전에는 제품 수정하지 않으며 원본250ms/8MiB/전체byte·실제겹침·내구성/receipt/DB identity·소유자식/FD를 보존한다.
+- **보존/경계:** 같은 checkout·단일 agent, 새 worktree/전체이력fork/병렬agent0이다. 실제CLI/auth/모델·개인자료/DB·USB/G6·계정/OS·외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류를 유지한다. 제품변경0이므로 release/Python/모바일/수동UI 재실행0이다. 아래 인계는 앞선 조사 이력이다.
+- **최종 보호:** 착수402개 중 문서4개만 변경·398개 동일·삭제0, git status 경로/상태 목록도 동일하다. ctx 문법/status·diff 공백·문서 로컬 링크 경로384개 검사가 통과했다. coordinator의 두 소유 runner는 수거/잔존0을 확인했다. 보호 기준은 `/tmp/ploc-p99-aligned-20261101-final-hashes.json`402개와 같은 접두사의 `final-status.txt`다.
+
+### 새 채팅 인계 — 남은 p99의 스레드 상태 대조 후 미해결 (2026-11-01)
+
+- **현재 상태:** 사용자 요청의 p99 조사·최소 수정·회귀/기본 동시 검증을 이어 진행했다. 착수 기준 `/tmp/ploc-p99-protection-20261101-handoff-hashes.json`402개 전부 일치를 확인했다. 이번에는 추가 제품 수정 근거를 얻지 못해 **영구 제품/시험 변경0**, 이전 파일 보호 수정·모든 미커밋을 보존했다. 과거 무계측250.149292ms 초과는 미해결이다. [이번 상세 정본](../m7-a3-output-validation.md#2026-11-01-남은-p99--스택동시-프로세스스레드-상태-대조)을 먼저 읽고 아래 과거 인계는 이력으로 구분한다.
+- **새 근거/한계:** 소유 runner의 스택 표본은 출력 인코딩/속성 조회/SQLite 동기화를 보였지만 승인 본문 심볼을 잡지 못해 잠금 배제 근거가 아니다. 같은 머신의 별도 runner도 단독 약11ms→동시120.932ms 지연이 있었다. 전체 쪽 최대161.224ms와 측정0.942초가 겹치지만 생산자 단계가 달라 격리 효과의 정량 비교는 아니다. 임시 thread 상태 조회에서는 encode50.753ms/CPU1.991ms의4표본·속성조회34.215ms/CPU0.235ms의3표본이 모두RUNNING(run queue 포함)이었다. SQL24.085ms 구간에는UNINTERRUPTIBLE1표본도 있었다. **일부 구간의 스케줄링 지연 기여는 관측했지만,250ms 초과의 원인·비율·해법은 확정하지 않았다.** 빈 표본/간격/계측 영향도 정본에 기록했다.
+- **최신 실제 검증:** 계측을 전부 제거하고 제품/원본 load시험을 착수와 byte 동일하게 복원했다. 관련62 PASS·3.355초·exit0. 최종 무계측 기본 동시555개·552 PASS/실제CLI2 SKIP·부분stdin대기1실패·79.361초·exit1이며 p99는105.767917/64.574584/92.154083ms로PASS다. 전체PASS나 간헐p99해결로 표현하지 않는다. 비교 상태 대기·FD·병렬projection·부분stdin 등은 별도 미해결이다. 제품변경0이므로 이번 release/Python/모바일/수동UI 재실행0이다.
+- **다음:** 무가설 전체 반복·새 최적화 추가·host격리 재도입 대신 정본의 대조 한계를 보완할 **생산자 단계가 실제 겹치는 작은 대조 하나**부터 설계한다. 동일 프로세스 경쟁과 공통 시스템 부하를 구분하되 원본 측정 구간/작업량/250ms/8MiB·실제겹침을 완화하지 않는다. 새 원인 근거 전에는 제품 수정하지 않는다. 단일INSERT·제어우선순위·WAL/FULL/fullfsync/receipt·DB identity·소유자식/FD 방어를 모두 보존한다.
+- **재현 자료:** `/tmp/ploc-p99-scheduler-final-{related,parallel}.log`가 무계측 최종이다. 스택/동시프로세스/thread상태 로그와 임시 사본은 정본에 열거했다. 사용한 pinned wrapper는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`다. 별도 runner 직접 실행은 Xcode `Testing.framework` 경로가 필요했고, 준비실패 실행을 성립한 대조로 집계하지 않았다.
+- **전환/경계:** 여러 단계 조사·대조·검증이 누적돼 같은 checkout의 새 local/xhigh 채팅으로 이어간다. 정확한 컨텍스트 비율은 조회하지 못했다. 원 채팅은 생성 뒤 편집을 멈춘다. 새 worktree/전체이력fork/병렬agent0, 실제CLI/auth/모델·개인자료/DB·USB/G6·계정/OS설정·외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류를 유지한다. 최종 보호 기준은 `/tmp/ploc-p99-scheduler-20261101-handoff-hashes.json`402개다.
+- **최종 보호:** 착수402개 중 문서4개만 변경·398개 동일·삭제0, git status의 경로/상태 목록은 착수와 동일하다. 제품/시험은 byte 동일·임시 계측0이다. ctx 문법/status·diff 공백·문서 로컬 링크 경로380개를 확인했고 pinned runner/launcher 잔존0이다. 같은 접두사의 `handoff-status.txt`를 다음 착수 기준으로 보관한다.
+
+### 새 채팅 인계 — 파일 보호 쓰기 최소 수정 후 남은 p99 지연 (2026-11-01)
+
+- **현재 상태:** 사용자의 승인 저장 p99 조사·최소 수정·회귀/기본 동시 요청을 이어 진행 중이다. `RuntimeJournal.protectFiles`의 반복 chmod/백업 제외 쓰기를 현재 값이 다를 때만 수행하도록 최소 수정했다. 매번 실제 속성 조회·DB identity 검사는 유지한다. 신규 회귀는 원본1 issue RED→관련62 PASS다. 그러나 같은 수정의 계측 없는 기본 동시에서 생산자8 **250.149292ms > 250ms**가 재현됐으므로 **간헐 초과의 원인은 미해결**이다. 이후 PASS로 이 실패를 닫지 않는다.
+- **최신 실제 검증:** 계측 제거 최종 기본 동시 **555개·553 PASS/실제CLI2 SKIP·실패0·81.495초·exit0**, p99 **55.282250/98.856625/55.103084ms**·출력 겹침/신규2개 PASS다. 앞선 계측 없는 수정 뒤 실행은555개·5시험10 issues·85.632초·exit1, p9981.922/68.095/250.149ms였다. [정본 상세](../m7-a3-output-validation.md#2026-11-01-승인-저장-p99-재초과--파일-보호-쓰기-후속)에 원본 fresh/계측·수정 뒤 계측/최종을 분리해 기록했다. 최종 보호 검사와 release 결과는 아래에 기록한다.
+- **관측 한계/다음:** 원본230.652ms에서 actor 대기219.449ms 동안 출력 encode/write가 실행 중이었다. CPU 계측은 승인 파일보호86.70ms/CPU0.49ms, 수정 뒤 조회54.82ms/CPU0.17ms·lstat 포함 구간53.09ms/CPU0.03ms 등 분산 지연을 보였다. **wall−CPU는 syscall/lock/OS deschedule의 구분 근거가 아니다.** 실제250.149ms 한 건은 무계측이라 내부 단계를 추정하지 않는다. 다음은 한 가설에 따른 작은 대조로 OS/프로세스내 스케줄·filesystem 경계를 나누는 것이다. 무가설 전체 재실행으로 PASS를 수집하거나 추가 최적화를 쌓지 않는다. 과거 host 격리 prototype은 우선순위/출력 시작 보정 전 실패였으며 지금 해법이라는 근거는 없다.
+- **변경/보존:** 이번 영구 변경은 제품1(`RuntimeJournal`)·신규시험1(`RuntimeFileProtectionTests`)·검증문서1·맥락3개다. 원본 load 시험은 착수와 byte 동일이며 임시 계측은 전부 제거했다. 단일INSERT/cursor 상한·WAL/FULL/fullfsync/receipt·DB identity·승인32/userInitiated·생산자1/4/8×32KiB×16·실제겹침/250ms/8MiB/전체byte·소유자식/FD를 유지한다. 비교·부분stdin/FD/병렬projection 등 별도 관측 실패는 함께 수정하지 않았다.
+- **로그/재현:** `/tmp/ploc-p99-recurrence-` 접두사의 `parallel.log`가 수정 뒤250.149ms RED, `final-parallel.log`가 최신 무계측 전체PASS다. 다른 로그·원본/수정/계측 참고 사본은 위 상세 문서에 있다. 실행은 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter …` 및 기본`test`, pinned cache/live opt-in OFF·승인된 합성 실행이다. 새 세션은 현재 status/보호 hash를 먼저 직접 확인한다.
+- **전환/보류:** 여러 단계 조사·수정·전체 검증이 누적되어 사용자 요청대로 같은 checkout `/Users/hyun/dev/ploc-desktop`의 새 local/xhigh 채팅에 인계한다. 정확한 컨텍스트 비율은 조회하지 못했다. 원 채팅은 생성 뒤 편집을 멈추며 새 worktree/전체이력fork/병렬agent0이다. 실제CLI/auth/모델·개인자료/DB·USB/G6·계정/OS/외부서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력 보류는 유지한다. 아래 인계는 이번 수정 전 이력이다.
+
+- **release:** 기존 pinned bin/scratch의3제품·앱/helper ad-hoc 서명/strict 검증exit0이다(`/tmp/ploc-p99-recurrence-build.log`). 전체 순차/Python/모바일/수동UI는 범위상 새로 실행하지 않았다. 의존성/build/CI/public API/DB schema 변경0이다.
+- **최종 보호:** 착수401개 중 의도한제품1+문서4만 변경·396개 동일·삭제0, 신규시험1개다. load 시험은 착수와 byte 동일, 임시 계측0, ctx 문법/status·diff 공백·문서 로컬 링크374개PASS, pinned runner/launcher 이름의 잔존 프로세스0이다. 새 인계 기준은 `/tmp/ploc-p99-protection-20261101-handoff-hashes.json`402개와 `/tmp/ploc-p99-protection-20261101-handoff-status.txt`다.
+
+### 새 채팅 인계 — 승인 저장 p99 재초과 조사·최소 수정 (2026-11-01)
+
+- **새 요청/승인:** 사용자는 남은 승인 저장 p99 초과부터 조사→최소 수정→회귀·기본 동시 검증을 요청했다. 비교 상태 대기 실패는 분리하고 기존 변경을 보존하며 컨텍스트가 길면 새 채팅으로 인계한다. 이번 채팅에 조사/수정/변이/전체 검증이 누적된 작업 경계라 같은 checkout 새 local/xhigh 채팅으로 넘긴다. 정확한 컨텍스트 비율은 조회하지 못했으며 새 채팅 생성 뒤 원 채팅은 편집을 멈춘다.
+- **대상/현재 실제 근거:** `tests/PlocRuntimeTests/RuntimeOutputLoadTests.swift:7`의 `approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`다. `/tmp/ploc-launcher-ready-parallel.log` 최종 기본 동시553개에서 생산자1의 p99 **276.333334ms > 250ms·59행1 issue**, 생산자4/8은188.296625/45.166042ms였다. 전체549 PASS·실제CLI2 SKIP·별도 비교1실패·97.689초·exit1이다. `/tmp/ploc-launcher-ready-separate-failures.log`의 축소2개는 **2 PASS·2.422초**, p99 **38.608542/31.406583/29.498584ms**다. 이번 새 요청 뒤 fresh 단독·새 계측·원인·최소 RED·제품 수정은 아직 없다.
+- **첫 실행/조사:** `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`로 fresh 단독부터 확인한다. 기존 [p99 수정 근거·폐기한 대조](../m7-a3-output-validation.md#2026-11-01-출력-승인-p99-후속)와 QUALITY-038을 먼저 읽는다. `OutputLoadWriter` actor 대기/실행, `approve`의 approval 구성→`insertApproval`→`claimApproval`, `RuntimeJournal`의 transaction/identity/quota/event/commit과 출력 생산 경계를 나눠 계측한다. 이전 기본 우선순위/이중 쓰기 원인이 다시 발생했다고 단정하지 않는다.
+- **보존할 p99 계약:** userInitiated 승인32회·생산자1/4/8×32KiB×16·첫 출력commit 뒤 다음chunk queued부터 측정·실제 queued/progressing 겹침·p99 250ms·queue8MiB·전체byte 검사를 유지한다. 기존 단일 INSERT·cursor high-water/Int64 상한·rollback·WAL/FULL/fullfsync·승인 저장 선행/receipt·DB identity·소유 자식/FD 방어를 보존한다. timeout/기준 연장·기대 축소·출력 전 승인완료·전체 suite 직렬화·무근거 sleep/throttle·재전송으로 통과시키지 않는다. 필요한 작은 재현→최소 수정→관련/기본 동시/필요 build를 끝까지 수행한다.
+- **비교 실패 분리:** `syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets`의 기본 동시 상태 대기1 issue·축소2.415초PASS는 별도 미해결이다. 이번 p99 원인으로 합치거나 함께 고치지 않는다. 과거 burst/FD/출력page/부분stdin·비교의 다른 실패도 비재현만으로 해결로 닫지 않는다.
+- **직전 완료/보호:** 바로 아래 launcher 완료 절·[상세 회귀](../m7-r1-g0-validation.md#2026-11-01-등록-launcher-준비-실패-후속)를 보존한다. 시험1개만 최소 수정, 제품변경0·원본순서RED/변이2종RED·관련48PASS·기본 동시 대상0.374초PASS다. 승인 출력·p99·handoff·Happy/모바일/G6·DB identity·burst·Claude·XPC 등 모든 미커밋을 유지한다. `/tmp/ploc-launcher-ready-final-hashes.json`401개 전부 일치와 git status를 직접 확인했다. 이번 전환에는 맥락3개만 변경하며 제품/시험/의존성 신규 수정0이다. 후속 보호 기준은 `/tmp/ploc-p99-recurrence-20261101-handoff-hashes.json`401개다.
+- **환경/보류:** 같은 checkout `/Users/hyun/dev/ploc-desktop`, `feat/codex-collection-probe`/HEAD6007894·단일 agent·새 worktree/전체 이력 fork/병렬 agent0이다. pinned wrapper/cache·live opt-in OFF·승인된 sandbox 밖 합성 실행만 유지한다. 실제CLI/auth/모델·개인 자료/DB·USB/G6·계정/OS/외부 서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력은 보류한다.
+
+### launcher 준비 실패 — 만료된 READY의 시험 관측 순서 수정 (2026-11-01)
+
+- **대상 수정·관련/기본 동시 검증 완료, 전체 suite는 미통과다.** 50ms timeout 자식이 먼저 종료하면 pipe에는 READY가 남지만 PGID/커널 identity는 `ESRCH`다. 종료 선관측을 넣은 원본 시험은 readiness1 issue RED·0.064초였고, waitid/waitpid는124·marker0이었다. fresh 단독/임시 계측 기본 동시에서는 자연 실패를 새로 보지 못했으므로 직전 실패 순간의 syscall까지 소급 확정하지 않는다. [근거·명령·로그](../m7-r1-g0-validation.md#2026-11-01-등록-launcher-준비-실패-후속).
+- **최소 수정:** `RegisteredManifestTests.swift`만 변경했다. timeout은 실제 등록 manifest/FD5와 C spawn 경계에서 종료를 먼저 관측하고 READY·소멸한 identity·늦은 GO EPIPE·exit124·1회 수거/ECHILD·marker0을 검사한다. 기본 gate는 기존 `OwnedProcess.prepareRegistered`→abandon→collect exit125/FD0를 유지한다. 제품의 살아 있는 정체성 검사·50ms/3초/2초·receipt/소유 자식/FD 방어는 바꾸지 않았다. 임시 trace/종료 선관측·C 변이는 모두 제거했다.
+- **검증:** 등록 관련6 PASS·0.171초, 잘못된 exit/READY 각각2 issues RED, 원복 뒤 관련48 PASS·3.544초. 최종 기본 동시 **553개/549 PASS·실제CLI2 SKIP·별도2시험2 issues·97.689초·exit1**, 대상 launcher **0.374초 PASS**다. 제품/의존성/build 변경0이므로 release·전체 순차·Python·모바일·수동 UI는 새로 실행하지 않았다.
+- **남은 별도 실패:** 승인 저장 p99 **276.333ms > 250ms**(4/8생산자188.297/45.166ms)와 `syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets`의 비교 상태 대기다. 축소2개는2 PASS·2.422초, p99 **38.609/31.407/29.499ms**다. 이번 대상과 합치거나 해결로 닫지 않는다. 임시 계측 전체에서는 burst/비교/FD의6시험8 issues가 있었고 최종 비재현만으로 영구 해결이라 하지 않는다.
+- **보존/환경:** 착수401개 hash 전부 일치·기존 status를 확인했다. 제품/시험 외 임의 변경 없이 대상시험1·검증문서1·맥락3개만 갱신한다. 같은 checkout/`feat/codex-collection-probe`/HEAD6007894·단일 agent·새 worktree/병렬 agent0이다. 기존 승인 출력/p99/handoff/Happy·모바일/G6·DB identity·burst·Claude·XPC 미커밋과 실제 CLI/auth/모델·개인 자료·USB/G6·계정/OS/외부 서비스/비용·Git 게시 보류를 유지한다. 아래 인계는 수정 전 이력이다.
+
+- **최종 보호 검사:** 착수401개 중 의도한5개만 변경·396개 동일·삭제0이다. ctx 문법/status·diff 공백·로컬 파일 링크365개 검사PASS, pinned 합성 시험/launcher 이름의 잔존 프로세스0이다. 보호 기준은 `/tmp/ploc-launcher-ready-final-hashes.json`401개, status는 `/tmp/ploc-launcher-ready-final-status.txt`다.
+
+### 새 채팅 인계 — launcher 준비 실패 조사·최소 수정 (2026-11-01)
+
+- **새 요청/승인:** 사용자는 남은 launcher 준비 실패부터 조사→최소 수정→회귀·기본 동시 검증을 진행하고 기존 변경을 보존하며 컨텍스트가 길면 새 채팅으로 인계하라고 요청했다. 구현·회귀·기본 동시·원본 대조가 누적된 경계라 같은 checkout 새 local/xhigh 채팅으로 넘긴다. 정확한 컨텍스트 사용 비율은 조회하지 못했다. 원 채팅은 새 채팅 생성 뒤 편집을 멈춘다.
+- **대상/실제 결과:** `tests/PlocRuntimeTests/RegisteredManifestTests.swift:60`의 `registeredGateTimeoutAndClosedGateHaveNoEffect`다. `/tmp/ploc-approval-output-parallel.log`의 기본 동시553개에서 **launcher readiness/프로세스 정체성을 확인하지 못했습니다·1 issue·0.146초**로 실패했다. `/tmp/ploc-approval-output-focused-final.log`의 축소62개에서는 **0.089초 PASS**다. 새 단독 실행·계측·최소 RED·제품 수정은 아직 없다. 이 실패를 승인 출력/p99/handoff/비교/FD와 같은 원인으로 단정하지 않는다.
+- **첫 실행/호출 경계:** `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter registeredGateTimeoutAndClosedGateHaveNoEffect`로 fresh 단독을 실행한다(기존 승인된 sandbox 밖 합성 검증). 시험은 `OwnedProcess.prepareRegistered(... gateTimeoutMilliseconds: 50)`→collect exit124, 별도 기본 gate→abandon→exit125, marker 없음까지 기대한다. `Sources/PlocRuntime/OwnedProcess.swift`의 `finishPreparation`은 READY poll/read→getpgid→`ProcessIdentity.capture`를 검사하고 실패 시 소유 child/group을 kill/reap·FD close한다. `Sources/PlocPTYLauncher/main.c`는 manifest 검증→setsid/chdir→READY 쓰기→gate timeout→GO 검증→exec 순서다. 50ms 안의 child 종료와 부모 정체성 관측 사이 관계는 **조사 후보일 뿐 미확정**이다. READY 부재/EOF·poll EINTR·identity 실패·실제 child exit/wait status를 구분해 원인을 좁힌다.
+- **유지할 경계:** 50ms/기존 준비 poll 3초·collect2초와 exit124/125·marker0·manifest/UID/path/inode/FD5·실제 CLI 차단·소유 PID/group/reap/FD 방어를 유지한다. timeout 연장·검사 축소·전체 suite 직렬화·무근거 sleep/throttle·재전송으로 통과시키지 않는다. 원인에 필요한 최소 수정과 결정적 회귀를 만들고 관련/기본 동시·필요 build를 검증한다. 별도 실패는 분리해 보고한다.
+- **기존 완료/보호:** 바로 아래 승인 출력 projection 완료 절과 [검증 문서](../m7-a3-output-validation.md#2026-11-01-승인-출력-projection-후속)를 보존한다. 대상/신규6개 PASS, 기본 동시553개/548 PASS·실제CLI2 SKIP·별도3실패, p99 88.364/81.771/95.235ms·handoff34.961초 PASS, release3제품/서명/strict exit0이다. `/tmp/ploc-approval-output-final-hashes.json`401개 전부 일치·git status 직접 확인 완료. 이번 인계는 맥락3개만 수정하며 제품/시험/의존성 신규 변경0이다. 후속 보호 기준은 `/tmp/ploc-launcher-ready-20261101-handoff-hashes.json`401개다.
+- **환경/보류:** 같은 checkout `/Users/hyun/dev/ploc-desktop`, `feat/codex-collection-probe`/HEAD6007894·단일 agent·새 worktree/전체 이력 fork/병렬 agent0. pinned wrapper/cache·live opt-in OFF·승인된 합성 실행만 유지한다. 실제CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS/외부 서비스/비용·배포·commit/push/PR와 비밀값 재조회/재출력은 보류한다. 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC·handoff·p99·승인 출력 등 모든 미커밋을 보존한다.
+
+### 승인 출력 projection — 최소 수정·회귀·기본 동시 검증 완료 (2026-11-01)
+
+- **대상 완료, 전체 suite는 미통과다.** `AgentWorkspaceModel`의 같은 모델 refresh 중첩/출력 읽기 생략과 승인 선공개를 제거했다. snapshot sequence까지만 이벤트를 소비하며, 기존 4페이지 예산 안에 승인 선행 출력까지 도달하지 못하면 다음 refresh까지 새 승인을 공개하지 않는다. 실패/취소 후 다시 읽을 수 있고 확인된 purge는 이벤트 읽기 실패에도 즉시 화면에서 지운다. [원인·회귀·명령·로그](../m7-a3-output-validation.md#2026-11-01-승인-출력-projection-후속)를 따른다. 아래 인계는 구현 전 이력이다.
+- **원인 근거:** 제공자는 출력 저장 완료→승인 등록 순서를 이미 지켰다. 임시 trace에서 화면 refresh 중첩/출력 읽기 생략을 확인했고, gate 회귀가 승인 선공개·새 실행 출력 cursor 유실·페이지 경계를 고정했다. 이번 최초 단독/계측6회는 PASS로 자연 RED를 새로 주장하지 않는다. 최종 신규6개 원본 대조는 **5개 실패/10 issues·기존 purge 보호1 PASS·0.016초·exit1**, 수정은 **6 PASS·0.009초**다. 기존 provider/XPC 시험의 출력·동일PID·재접속·승인 효과1회·정확 최종 응답 검사는 수정하지 않았다.
+- **최종 기본 동시:** **553개/548 PASS·실제CLI2 SKIP·3시험3 issues·96.042초·exit1**. 대상 로컬/XPC **2.361초 PASS**, 신규6개 suite **4.660초 PASS**, p99 **88.364/81.771/95.235ms**·handoff **34.961초 PASS**다. release3제품·앱/helper ad-hoc 서명/strict 검증 **exit0**이다. 전체 순차/Python/모바일/수동 UI는 새로 실행하지 않았다.
+- **남은 별도 실패:** `registeredGateTimeoutAndClosedGateHaveNoEffect`의 launcher 준비/정체성, `previewAndExplicitNewComparisonKeepParentAndObserveSourceAtBoundaries`와 `syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets`의 비교 상태 대기다. 이3개+관련 회귀 축소62개는 앞선3개 PASS·**61 PASS/전역 FD1 issue·16.775초**다. FD 단독은 **1 PASS·0.075초**다. 과거 burst/출력 page/부분 stdin도 이번 비재현만으로 영구 해결로 닫지 않으며 실패 원인을 합치지 않는다.
+- **범위/보존:** 제품1(`AgentWorkspaceModel`)·신규시험1(`RuntimeProjectionOutputTests`)·검증 문서1·맥락3개만 변경했다. 착수400개 hash 일치·기존 미커밋 보존을 확인했다. 같은 checkout/`feat/codex-collection-probe`/HEAD6007894·단일 agent·새 worktree/fork/병렬 agent0이다. 의존성/build/CI·public API/DB·provider/receipt 변경0, 기존 timeout/250ms/생산량/4페이지/1MiB·소유 자식/FD 방어 유지, 임시 trace 제거다. 실제CLI/auth/모델·개인 자료/USB/계정/OS/서비스/비용·배포·commit/push/PR·비밀값 재조회/재출력은 계속 보류한다.
+- **최종 보호 검사:** 착수400개 중 의도한5개 변경·395개 동일·삭제0, 신규시험1개다. ctx 문법/status·diff 공백·로컬 파일 링크358개 검사PASS, pinned test/build 이름의 잔존 프로세스0이다. 후속 파일 보호 기준은 `/tmp/ploc-approval-output-final-hashes.json`401개, 상태는 `/tmp/ploc-approval-output-final-status.txt`다.
+
+### 새 채팅 인계 — 단독 재현된 승인 출력 문제 조사·수정 (2026-11-01)
+
+- **새 요청/승인:** 사용자는 단독으로 재현된 승인 출력 문제부터 조사→최소 수정→회귀/기본 동시 검증까지 진행하고, 기존 변경을 보존하며 컨텍스트가 길면 새 채팅으로 인계하라고 요청했다. 조사·대조·구현·검증이 누적된 작업 경계라 같은 checkout 새 local/xhigh 채팅으로 넘긴다. 정확한 컨텍스트 비율은 조회하지 못했다. 새 채팅 생성 뒤 원 채팅은 편집을 멈춘다.
+- **대상/실제 RED:** `tests/PlocDesktopTests/RuntimeWorkspaceProjectionTests.swift:147`의 `approvalProjectionReconnectDoesNotCreateAnotherProviderOrReplayDecision(useXPC:)`다. 최신 단독은 **useXPC=false·174행 BEFORE_APPROVAL 관측1 issue/2.037초/exit1**이고 true는 같은 실행에서 통과했다(`/tmp/ploc-output-p99-approval-output-alone.log`). 최신 기본 동시547개에서도 false 같은1 issue다. fixture는 BEFORE_APPROVAL delta→승인 요청을 보내고, 시험은 `runtimeApprovals`가 비지 않을 때 `selectedRun.output`을 즉시 검사한다. 이것은 확인한 코드 흐름이며 누락·전달 순서·projection 수렴 중 원인은 아직 미확정이다. 새 수정/새 계측은 시작하지 않았다.
+- **첫 실행/조사 경계:** pinned wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter approvalProjectionReconnectDoesNotCreateAnotherProviderOrReplayDecision`로 fresh 단독을 확인한다(승인된 sandbox 밖 합성 검증). provider frame→output 저장/승인 등록→snapshot/event→workspace projection→시험 관측을 구분하고 false/true를 대조한 뒤 가장 좁은 수정과 회귀를 만든다. 기존 출력 기대·중복 승인 효과1회·동일PID/세션·재접속·정확한 최종 응답 검사를 유지한다. 근거 없는 sleep·timeout/RPC/IPC 연장·검사 축소·전체 suite 직렬화·재전송으로 통과시키지 않는다. 이전 p99/handoff/XPC와 근거 없이 동일 원인으로 합치지 않는다.
+- **기존 완료/보존:** 바로 아래 p99 완료 절과 `docs/m7-a3-output-validation.md` 후속을 따른다. RuntimeJournal 단일 INSERT·실제 제어 우선순위/출력 겹침·cursor 상한/rollback·XPC 승인 우선순위 회귀는 보존한다. 관련51 PASS, 기본 동시547개에서 p99 85.095/137.235/26.207ms·새2개 PASS, 전체539 PASS/실제CLI2 SKIP·별도6시험10 issues/96.949초다. release3제품·앱/helper 서명·strict 검증 exit0이다. handoff39.074초·격리 worker 회귀 PASS이며 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC·비동기 비교 fixture 등 모든 미커밋을 보존한다.
+- **보호/환경:** `/tmp/ploc-output-p99-final-hashes.json`400개 모두 일치했고 git status를 직접 확인했다. 이번 인계는 맥락3개만 수정하며 제품/시험/의존성 신규 수정0이다. 후속 보호 기준은 `/tmp/ploc-approval-output-20261101-handoff-hashes.json`400개다. 같은 checkout `/Users/hyun/dev/ploc-desktop`, `feat/codex-collection-probe`/HEAD6007894·단일 agent·새 worktree/전체 이력 fork/병렬 agent0. pinned cache/live opt-in OFF·승인된 합성 실행만 유지한다. 실제CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS/외부 서비스/비용·배포·commit/push/PR는 보류한다. 비밀값을 다시 읽거나 출력하거나 계정 재설정으로 확대하지 않는다.
+
+### 출력 승인 p99 — 단일 이벤트 쓰기·실제 제어 우선순위 검증 (2026-11-01)
+
+- **대상 수정과 기본 동시 검증 완료, 전체 suite는 미통과다.** `RuntimeJournal.append`의 임시 payload INSERT→재인코딩 UPDATE를 최종 cursor의 단일 INSERT로 줄였다. 기존 `BEGIN IMMEDIATE`/AUTOINCREMENT high-water mark와 Int64 상한으로 tail 재사용·overflow를 막는다. 스키마·의존성·FULL/fullfsync·승인 저장 선행·receipt·quota·DB identity는 유지했다. [상세 근거·검증](../m7-a3-output-validation.md#2026-11-01-출력-승인-p99-후속)을 따른다.
+- **시험 보정도 함께 필요했다:** 원본의 같은 우선순위 승인 Task는 기본 동시에서 actor가 작업하지 않는 933ms 구간까지 기다렸다. 실제 XPC의 `userInitiated`에 맞추고 첫 출력 commit 뒤 다음 chunk 대기 시점부터 측정한다. 생산자/승인 수·32KiB×16·250ms·8MiB·최종 byte 검사를 유지하고 실제 출력 겹침 검사를 추가했다. 우선순위만의 PASS는 출력 전 승인 완료를 새 검사로 잡았고, 겹침 보정 후에도 제품 원본은 287.186/255.644ms로 실패했다. host 격리만의 대조는 실패해 제거했다.
+- **회귀/결과:** 원본 단일 쓰기 회귀 1 test/10 issues RED·0.086초→수정 PASS, 새 Int64 상한/승인 rollback 회귀 PASS다. 승인 execute·receipt 조회만 우선순위를 낮춘 임시 XPC 변이도 단독1 issue RED·0.007초→원본 복원 PASS로 확인했다. 관련51 PASS·3.473초. 최종 기본 동시 **547개/539 PASS·실제CLI2 SKIP·6시험/10 issues·96.949초·exit1**에서 대상 p99 **85.095/137.235/26.207ms**·겹침/신규2개 PASS다. handoff39.074초·격리 worker 회귀 PASS. release3제품·앱/helper 서명/strict 검증 **exit0**이다.
+- **남은 별도 실패/다음 조사:** 전체 동시는 Codex burst2·출력 page/truncation4·전역 FD1·부분 stdin1·비교 상태 대기1·승인 출력1 issue다. 6개 축소 동시에서는 FD1만 남고 p99/나머지는 PASS, FD 단독은0.073초 PASS다. 승인 출력 `approvalProjectionReconnectDoesNotCreateAnotherProviderOrReplayDecision`은 **단독 useXPC=false에서1 issue·2.037초**로 재현돼 다음 작은 조사 후보다. 이 실패들을 p99/이전 handoff/XPC와 동일 원인으로 합치거나 해결로 처리하지 않는다.
+- **로그/범위:** `/tmp/ploc-output-p99-`의 `single-write-red.log`, `approval-priority-mutation.log`, `single-write-related.log`, `single-write-parallel.log`, `separate-failures-check.log`, `fd-alone.log`, `approval-output-alone.log`, `build.log`가 최종 근거다. 중간 계측·미채택 대조와 잠금으로 비동시 실행된 대조는 상세 문서에서 구분했다. 임시 제품 계측/XPC 변이/host 격리 코드는 제거했다. 전체 순차·Python·모바일·수동 UI는 새로 실행하지 않았다.
+- **보존/환경:** 착수400개 hash 일치를 확인했다. 영구 변경은 제품1(`RuntimeJournal`), 시험3(`RuntimeOutputLoadTests`/`RuntimeOutputTests`/`RuntimeBootstrapTests`), 검증 문서1·맥락3개다. 같은 checkout/`feat/codex-collection-probe`/HEAD6007894·단일 agent, pinned wrapper/cache/live opt-in OFF·승인된 합성 실행을 유지했다. 실제CLI/auth/모델·개인 자료/DB·USB/G6·계정/OS/서비스/비용·배포·commit/push/PR는 보류하며 비밀값 재조회/재출력0이다. 아래 인계는 구현 전 이력이다.
+
+- **최종 보호 검사:** 착수400개 중 의도한8개만 변경·392개 동일·삭제0이다. ctx 문법/status·diff 공백·로컬 파일 링크351개 검사PASS, pinned 합성 test/build/fixture 프로세스 잔존0이다. 후속 보호 기준은 `/tmp/ploc-output-p99-final-hashes.json`400개다.
+
+### 새 채팅 인계 — 출력 승인 저장 p99 조사·수정 (2026-11-01)
+
+- **새 요청/다음 범위:** 사용자는 다음 작업 진행을 원했고, 노출된 로컬 설정값과 운영용 값은 다르며 운영용은 최근 별도로 발급해 설정했다고 확인했다. 비밀값 재출력·재발급·계정/서버 설정 변경은 하지 않는다. 다음 우선순위인 `approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`의 p99 지연부터 조사→최소 수정→회귀/기본 동시 검증을 진행한다. 정확한 컨텍스트 비율은 조회하지 못했으나 긴 구현·검토가 누적된 작업 경계라 사전 허용된 같은 checkout 새 local/xhigh 채팅에 인계한다. 새 채팅 생성 뒤 이 채팅은 파일 편집을 멈춘다.
+- **착수 근거/아직 미확정:** 아래 handoff 완료 뒤 최종 기본 동시545개/4 issues 중 p99는508.201/803.526ms로 기존250ms 기준을 넘었다(`/tmp/ploc-handoff-receive-parallel-complete.log`, `tests/PlocRuntimeTests/RuntimeOutputLoadTests.swift:40`). 기본 동시의 비교 상태 대기1·승인 출력 관측1, 전체 순차의 승인 출력 관측1 issue와 원인을 합치지 않는다. p99 단독/작은 동시 RED·정체 위치·제품 수정은 아직 없다. 첫 명령은 기존 pinned wrapper의 `test --filter approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`다. 저장/큐 대기/승인 commit/출력 생산·소비 경계를 읽고 작은 재현을 만든 뒤 가장 좁은 변경을 선택한다.
+- **기존 완료/보존:** handoff는 원본 격리 worker 회귀1 issue RED→앱 소유 nonblocking PTY 수신으로 수정했다. 관련25 PASS5.311초, 최종 기본 동시에서 handoff30.436초·신규10개 PASS, 최종 전체 순차542 PASS/실제CLI2 SKIP·별도 승인 출력 관측1 issue·350.078초, release3제품/앱/helper 서명·strict 검증 exit0이다. 세부 I/O·FD/PID·회귀와 모든 로그는 바로 아래 완료 절을 따른다. 이 제품/시험4개와 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC·비동기 비교 fixture 등 모든 미커밋 변경을 보존한다.
+- **검증/보호:** 착수 `/tmp/ploc-handoff-receive-final-hashes.json`400개가 전부 일치했고 git status를 직접 확인했다. 이번 전환에는 맥락3개만 변경하며 제품/시험/의존성 신규 수정0이다. 후속 보호 기준은 `/tmp/ploc-output-p99-20261101-handoff-hashes.json`400개다. ctx 문법/status·diff 공백·로컬 파일 링크347개 검사PASS다. 제품 timeout/RPC·IPC deadline 연장, 기존250ms/생산자 수/검사·기대 축소, 전체 suite 직렬화/무근거 throttle·재전송으로 통과시키지 않는다. 승인 저장 선행/receipt·중복 효과·소유 자식/FD 방어는 유지한다.
+- **환경/보류:** `feat/codex-collection-probe`/HEAD6007894·같은 checkout `/Users/hyun/dev/ploc-desktop`·단일 agent다. 새 worktree/전체 이력 fork/병렬 agent·commit/push/PR0이다. wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`·pinned cache/live opt-in OFF·승인된 sandbox 밖 합성 검증만 사용한다. 실제 CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS/외부 서비스/비용·배포는 보류한다. 비밀값이나 환경 전체를 출력하지 않는다.
+
+### handoff 수신 — 기본 worker 정체 제거와 격리 회귀 (2026-11-01)
+
+- **handoff 수신의 영구 수정·격리/관련 회귀·대상 기본 동시 검증·release 완료다.** 전체 순차에는 별도 승인 출력 관측1 issue, 기본 동시에는 별도4 issues가 남는다. `ClaudeTerminalSession`이 SwiftTerm 내부 `LocalProcess` 대신 앱 내부 `ClaudeTerminalProcess`를 사용한다. 기존 공개 `PseudoTerminalHelpers.fork`/동일 PTY와 `TerminalView`를 유지하며, 의존성·Package/build 설정·public API·DB 변경은 없다. 아래 미완료 인계는 구현 전 이력이다.
+- **원인/최소 경계:** 기본 worker 점유 중 child print는 완료됐으나 기존 DispatchIO 수신만 멈추는 이전 RED를 영구 격리 회귀로 고정했다. 실제 원본 Session을 잠시 대조한 최종 회귀는 **1 test/1 issue RED·1.753초**(child1.685초)이며 화면 출력 기대만 실패했다(`final-red.log`). 앱이 main `DispatchSourceRead`→nonblocking `read`→동기 `feed`를 소유해 그 전달 단계를 없앴다. 정확한 libdispatch 내부 queue/OS pool까지 확정한 것은 아니다. 캐시 수정/Mirror/unsafe 접근·reader QoS만의 우회는 제품에 남기지 않았다.
+- **I/O·수명:** 읽기는 회차당 실제128KiB/약4ms 안에서 양보하고 사용자 공간 출력 큐를 쌓지 않는다. 입력은 부분 write/EAGAIN을 순서대로 재개하며 미전송4MiB 초과/실제 I/O 실패는 성공으로 표시하지 않고 소유 그룹을 종료한다. nonblocking/CLOEXEC·reader 준비 뒤 exit monitor를 활성화한다. EOF와 실제 종료를 분리한다. PID는 마지막 출력 drain까지 미수거 상태로 예약하고 그 뒤 waitpid/raw wait status를 정확히1회 알린다. 빠른 종료 회귀는 출력 callback 중 WNOWAIT로 소유 PID 예약도 관측한다. FD는 등록한 read/write source의 모든 취소 handler가 끝난 뒤 닫는다. 시작 실패/취소의 그룹 수거·소유자 해제의 kill/reap·stop 전 화면 보존을 유지한다.
+- **격리 회귀10개:** [worker 회귀](../../tests/PlocDesktopTests/TerminalOutputSchedulingTests.swift)는 현재 SwiftPM runner/bundle의 별도 child에서만 기본 worker를 점유한다. 기존 관측1.5초/watchdog3초·기본 sentinel/child print/미해제 gate/화면 출력 기대를 보존했다. [수명 회귀](../../tests/PlocDesktopTests/TerminalProcessTests.swift)는 2MiB 입력 SHA/123×37 resize, EOF 선행, 빠른 종료21회/마지막 출력/FD 재사용, 4MiB 전체 수신과 main 양보, 시작 취소 후 재시작, 입력 초과 실패, 소유자 해제/자식 그룹·리더 reap, 리더 종료와 자식 출력을 확인한다. 전체 suite 동시성은 제한하지 않았다.
+- **추가 회귀의 관측 보정:** 초기4MiB 시험은 동시 부하에서6초 안에2.27MiB를 실제 수신한 상태로 실패했고 자식도 쓰기 완료 전이었다. 데이터 유실/종료 알림 누락으로 확정하지 않는다. Python 준비를 GO 신호로 분리하고, 4MiB를 줄이지 않은 채2MiB 구간별 지속 수신·최종 전체 byte/끝표식/종료1회/중간 양보를 검사한다. 총 처리량6초 SLA는 확정한 요구가 아니며, 제품 handoff6초/RPC·IPC deadline과 기존 worker 회귀 기대는 그대로다. 비동기 reaper 시험의 관측은 `waitid(... WNOWAIT)`로 완료를 기다려 원래 reaper의 status를 빼앗지 않도록 했다. 임시 byte/time/QoS 진단은 모두 제거했다.
+- **현재 검증:** 원본 handoff1 PASS4.290초; 수정 중 Runtime+대상/새 회귀248개는 handoff16.217초 PASS·별도p991 issue/68.314초였다. Desktop113개 집계는111 PASS/실제CLI2 SKIP·실패0·21.866초, 최종 관련25개는25 PASS5.311초이며 별도 승인 출력 관측의 재확인도 PASS다. 최종 계측 없는 기본 동시 전체는 **545개/540 PASS·실제CLI2 SKIP·3시험/4 issues·exit1·81.129초**이며 handoff **30.436초 PASS**, 신규10개 모두 PASS다(`parallel-complete.log`). 최종 전체 순차는 **545개/542 PASS·실제CLI2 SKIP·1시험/1 issue·exit1·350.078초**, handoff **4.344초**/worker 회귀 **0.246초**/신규10개 모두 PASS다(`serial-final.log`). release3제품·앱/helper ad-hoc 서명/strict 검증은 **exit0**다(`build.log`). 전체 회귀를 모두 통과했다고 표현하지 않는다.
+- **남은 별도 실패:** 기본 동시는 `approvalCommitsStayResponsiveDuringOneFourEightProducerBursts`의 p992 issues(508.201/803.526ms, 기존250ms 기준 유지), `syntheticProcessesReceiveIdenticalPromptButSeparateFixtureCwdsAndNoAmbientSecrets`의 비교 상태 대기1 issue, `approvalProjectionReconnectDoesNotCreateAnotherProviderOrReplayDecision`의 `BEFORE_APPROVAL` 관측1 issue다. 마지막 승인 관측은 기본 동시의 useXPC=false/순차의 true에서 실패했고 관련25개에서는 두 경로 모두 PASS다. 원인은 미확정이며 이번 handoff/이전 XPC 원인과 합치거나 수정 완료로 처리하지 않는다. 중간 순차도 같은 승인 관측1 issue/348.395초였다(`serial-before-reap.log`).
+- **명령/범위:** pinned wrapper의 `test`, `test --no-parallel`을 사용했다. 관련 filter는 `terminal|Terminal|workspaceHandsOffBothDirectionsAndReturnsToExactImplementationSession|directSessionTransportAndPTYRejectUnapprovedExecutablesBeforeLaunch|approvalProjectionReconnectDoesNotCreateAnotherProviderOrReplayDecision`다. build는 기존 pinned bin을 PATH 앞에 두고 `PLOC_SWIFT_SCRATCH_PATH=/private/tmp/ploc-comparison-check.i5wbssl8/build bash scripts/build-macos.sh`를 실행했다. Python/모바일·USB/실제 CLI·모델·수동 native UI는 새로 검증하지 않았다. 제품 timeout/전체 동시성/기존 기대/검사를 완화하거나 재전송하지 않았다.
+- **로그/환경/보존:** 로그 접두사는 `/tmp/ploc-handoff-receive-`다. `final-red.log`, `related-verified.log`, `desktop-final.log`, `runtime.log`, `parallel-complete.log`, `serial-final.log`, `serial-before-reap.log`, `build.log`를 구분한다. wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`·pinned cache/live opt-in OFF·기존 승인된 합성 실행을 유지한다. 착수 보호397개 모두 일치했고 제품2/시험2/맥락3 경로만 의도 변경했다. 보호397개 중 Session/맥락3개만 변경, 나머지393개 동일·삭제0이고 새 파일은 process/시험2개다. SwiftTerm 원본 hash `99a9681a09a20fef8c72d1554d16519f4b05c977cad85e78751e3e7f45b42721`/권한444·dependency diff0이다. ctx 문법/status·diff 공백·맥락 로컬 파일 링크 검사PASS, pinned 합성 host/신규 PTY fixture 잔존0이다. 최종 보호 기준은 `/tmp/ploc-handoff-receive-final-hashes.json`400개다. 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC·비동기 비교 fixture와 6초/읽기 전용·MCP 차단/정확한 원 세션 복귀/중복 효과 방어를 보존한다. 실제 CLI/auth/모델·개인 자료·USB/G6·계정/OS/서비스/비용·Git 게시0/보류다. 같은 checkout/HEAD6007894·단일 agent이며 새 worktree/추가 채팅/fork/병렬 agent0이다.
+
+### 새 채팅 인계 — handoff 기본 worker 정체의 작은 RED·직접 읽기 대조 GREEN (2026-11-01)
+
+- **요청은 진행 중/제품 수정 미완료다.** 이번에는 기본 실행 worker 정체가 기존 SwiftTerm DispatchIO 출력 수신을 막는 작은 재현을 얻었다. 동일 PTY의 readiness→직접 read 임시 대조는 통과했다. 이것은 영구 구현/전체 동시 해결이 아니다. 여러 대조가 누적된 조사→구현 경계이므로 사전 허용된 같은 checkout 새 local/xhigh 채팅에서 이어간다. 정확한 컨텍스트 비율은 조회하지 못했다. 새 채팅 생성 뒤 원 채팅은 편집을 멈춘다.
+- **착수 보호/원본 대조:** `/tmp/ploc-handoff-output-20261101-handoff-hashes.json`397개가 모두 일치했다. pinned wrapper의 원본 `test --filter 'PlocRuntimeTests|workspaceHandsOffBothDirectionsAndReturnsToExactImplementationSession'`은 **236 PASS/67.522초**였다(`qos-trace.log`). 단독/부분 PASS를 간헐 실패 해소로 보지 않는다. 이 절의 로그 접두사는 모두 `/tmp/ploc-handoff-`다.
+- **우선순위 경계 실측:** `qos-enforced-sendable.log`의 Claude 구현 출력 대기에서 child print **1793513701.8703291**, 높은 우선순위 sentinel은 queued3701.907465→run3701.909007(**약1.5ms**), 기본 sentinel은 queued3701.9072762→run3709.738584(**약7.831초**)였다. 출력 대기는 기존6초에서 실패했고 화면은 비어 있었다. sentinel은 `DispatchWorkItem(... flags: .enforceQoS) { @Sendable in ... }`로 상속을 차단했다. 앞선 `qos-diagnostic.log`의 일반 async sentinel은 QoS25를 상속했으므로 default 대조가 아니다. `qos-enforced.log`의 signal5는 진단 WorkItem에 MainActor 격리가 상속된 오류로, @Sendable 보정 후 재실행했으며 대상 원인 근거에서 제외한다.
+- **작은 결정적 RED→대조 GREEN→원본 RED:** 임시 `terminalOutputProgressesWhileDefaultWorkersAreOccupied`는 PTY를 먼저 열고 합성 Python을 파일 신호에 대기시킨 뒤, `Task.detached(priority: .medium)`8개를 명시 semaphore gate에 붙잡았다. 높은 우선순위 MainActor에서 GO를 쓰고 출력을 관측한다. 독립 기본 sentinel이 미실행이고 gate가 미해제인 동안 Python `.printed`는 생성됐으나 원본 화면 출력은 없어 **1 test/1 issue RED·1.646초**였다(`worker-gate-red.log`). 같은 gate/child/기대에서 SwiftTerm 캐시의 초기 수신만 main-queue `DispatchSourceRead`→실제 nonblocking `read`로 바꾼 임시 대조는 **1 PASS·0.206초**다(`worker-gate-reader-prototype.log`). 라이브러리 원본 복원 뒤 **동일1 issue RED·1.652초**를 재확인했다(`worker-gate-red-confirmed.log`). 양쪽 모두 `workers=8 released=false sentinel=false printed=true`; 화면 output만 false/true/false였다. UI/child 출력 생성 실패나 provider 방향 문제가 아니라 기존 출력 수신의 기본 worker 의존성임을 지지한다. 정확한 libdispatch 내부 queue 객체/OS pool 구현까지 관측한 것은 아니다.
+- **채택하지 않은 QoS 수정:** reader queue만 userInitiated로 높인236개는 대상 timeout/전체4 issues·66.865초(`qos-reader-high.log`), DispatchIO channel target만 높인236개도 대상 timeout/전체3 issues·67.170초(`qos-io-high.log`)였다. 둘 다 높인236개는 대상15.266초 PASS이나 전체3 issues·67.061초이며, fix 출력이 기본 sentinel 재개와 같은 시점에 도착했다(`qos-both-high.log`1793514009.519대). 따라서 1줄 QoS 변경이나 두 설정만으로 해결됐다고 판단하지 않는다. 별도 FD count/p99/stale 실패는 수정/동일 원인으로 합치지 않는다. `BoundedCommand`의 고정 userInitiated 정책도 변경하지 않았다.
+- **다음 최소 단위:** 기존 6초 handoff/CLI 정책·원 세션 복귀/읽기 전용 검토·MCP 차단/소유 자식 방어를 보존하며, 위 작은 RED를 기준으로 영구 수신 수정과 회귀를 구현한다. SwiftTerm1.20.0의 `LocalProcess.io/readQueue`는 내부이고 view.process setter도 internal이라 앱에서 공식적으로 해당 큐를 바꾸는 API가 없다. **캐시 수정·Mirror/unsafe 메모리 접근을 제품 해결로 남기지 않는다.** 같은 기존 `PseudoTerminalHelpers.fork`/PTY·TerminalView를 유지하고 앱이 readiness/읽기를 소유하는 좁은 경계가 후보이나, 아직 구현/승인된 최종 설계는 아니다. 원인 없는 transport 전면 교체·의존성/build 변경으로 확대하지 않는다. 새로운 소유 경계가 필요하면 input/resize/EOF·빠른 exit/부분 write·FD 취소 순서·출력 drain/정확히1회 exit·실패 시 그룹 수거까지 현재 방어를 먼저 대조한다.
+- **회귀 통합 시 주의:** 작은 gate 시험은 프로세스의 기본 worker를 의도적으로 점유하므로 그대로 전체 기본 동시 suite에 추가하면 다른 시험에 간섭할 수 있다. 영구 회귀는 별도 합성 test child 등으로 격리하되 전체 suite를 직렬화하거나 기대/timeout을 완화하지 않는다. `workers` 준비1초/출력 관측1.5초/독립 userInitiated watchdog3초는 이번 진단 장치다. gate는 성공/throw 때 해제하고 terminal.stop과 worker join을 수행했다. 성능 SLA나 제품 timeout을 새로 정한 것이 아니다.
+- **복원/검증:** 임시 `HandoffOutputSchedulingTests.swift`를 저장소에서 제거하고 원본 handoff/제품·의존성 소스를 복원했다. 회귀 사본은 `/tmp/ploc-handoff-worker-gate-regression.swift`, 직접 읽기 prototype은 `/tmp/ploc-handoff-source-prototype-LocalProcess.swift`, 원본 의존성은 `/tmp/ploc-handoff-qos-original-LocalProcess.swift`다. prototype은 작은 gate 가설 검증용이며 backpressure/전체 생명주기 검증이 없어 그대로 제품에 복사하지 않는다. SwiftTerm 원본 SHA256은 `99a9681a09a20fef8c72d1554d16519f4b05c977cad85e78751e3e7f45b42721`, 권한444, dependency git diff0이다. 보호397개 모두 원본 일치 뒤 맥락3개만 의도 갱신했다. 최종 원본 handoff는 **1 PASS·3.638초·exit0**(`qos-restored-final.log`)이며 실제 원본 debug를 재컴파일했다. 제품/시험 영구 수정0이므로 release/Python/모바일을 다시 검증하지 않았다.
+- **환경/인계:** `feat/codex-collection-probe`/HEAD6007894·같은 checkout·단일 agent, wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`·pinned cache/live opt-in OFF·승인된 sandbox 밖 합성 실행을 유지한다. ctx 문법/status·diff 공백·맥락 로컬 파일 링크 검사PASS, pinned 합성 시험 host 잔존0이다. 새 worktree/fork/병렬 agent·Git 게시0이다. 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC 변경과 실제 CLI/auth/모델·개인 자료·USB/G6·OS/서비스/비용/배포 보류를 보존한다. 후속 보호 기준은 `/tmp/ploc-handoff-worker-20261101-handoff-hashes.json`이다. 아래 이전 인계/완료 기록은 이력으로 읽는다.
+
+### 새 채팅 인계 — handoff 출력 전달 지연 경계 확인·원인 미확정 (2026-11-01)
+
+- **요청은 진행 중/미완료다.** handoff 동시 대기 실패의 단계와 출력 전달 경계를 재현했지만 원인·결정적 회귀·제품 수정은 아직 없다. 여러 전체/부분 대조가 누적된 조사 경계라 사용자 사전 승인에 따라 같은 checkout의 새 local/xhigh 채팅으로 이어간다. 정확한 컨텍스트 비율은 조회하지 못했다. 원 채팅은 생성 뒤 편집을 멈춘다. 아래 최초 인계와 XPC 완료는 이력이며 이번 조사를 XPC 원인과 합치지 않는다.
+- **확인한 실패 단계:** 임시 계측 기본 동시535개에서는 **Codex 구현→Claude 읽기 전용 검토의 출력 대기**, timeout17.567초/대상1 issue였다(`/tmp/ploc-handoff-parallel-trace.log` 1037~1040행). 당시 run=running/active=true, preparing=false/finishing=false, error=nil, terminal은 빈 줄뿐이었다. Runtime+대상236개에서는 **Claude 구현→Codex 검토→원 Claude 수정의 출력 대기**가 timeout19.832초/대상1 issue로 재현됐다(`runtime-trace.log` 487~528행). 따라서 완료 뒤 Git 수집 대기로 확정하지 않으며 특정 provider 방향 한 곳만의 문제라고도 단정하지 않는다. 접두사 생략 로그는 모두 `/tmp/ploc-handoff-` 아래다.
+- **출력 경계 근거:** Runtime 재현의 수정 자식은 wait 시작1793512543.931788 뒤 `.printed`에 **1793512543.962433**을 기록했다. 이 신호는 Python `print(..., flush=True)` 뒤 쓰므로 출력 생성 이후다. 약6초 뒤 PTY `FIONREAD`는0, 화면은 비어 있었다. 별도 동일236개/임시 SwiftTerm host logging 대조에서는 child print **1793512632.1512508**→SwiftTerm `childProcessRead`의 log-0 **1793512637.498**→화면 관측2637.533으로 약5.347초 지연했고 대상은19.160초 PASS였다(`runtime-io-trace.log` 503~558행). kernel 대기 bytes0만으로 main queue·sender queue·DispatchIO 내부 중 정확한 정체 위치를 확정할 수 없다. 빈 화면을 출력 생성 실패로 처리하거나 재전송하지 않는다.
+- **대조 결과/아직 아닌 것:** 승인된 sandbox 밖 단독1 PASS4.997초; Desktop103 PASS22.342초; 비교4 suite+대상61 PASS34.630초; Bootstrap+대상18 PASS4.832초; output/adapter+대상37 PASS9.141초; operations/parallel/local/in-process+대상63 PASS63.663초였다. Runtime+대상236개는2 issues/76.172초(대상 timeout+별도 staleRevision), host logging 대조236개는1 issue/72.833초(대상 PASS)다. 기본 동시 계측535개/8 issues88.914초와 더 많은 PTY 계측+sample 대조535개/21 issues91.901초(대상 PASS40.063초)는 **조사용 결과이며 완료 검증이 아니다**. 마지막 대조는 sample 자체의 부하도 있어 성능 비교 근거로 쓰지 않는다. 다른 실패를 이번에 고쳤다고 주장하지 않는다.
+- **미확정 가설/제외 범위:** MainActor의 실측 thread QoS는33, Swift Task priority는21이었다. reader queue/DispatchIO의 default QoS 정체 및 `BoundedCommand`의 고정 userInitiated 부하와의 관계는 아직 가설이며 수정하지 않았다. 큰 부하 없이 NSApplication 초기화 뒤12초 비동기 유휴를 넣은 단독은17.739초 PASS이고 진단용 TASK_SUPPRESSION_POLICY는 관측 지점에서 모두0이었다(`idle-trace.log`); App Nap을 원인으로 확인한 것이 아니다. GCD 내부 pool 구현·과거 FD/PTY 결함과도 근거 없이 합치지 않는다. 다음은 기존 전체를 무작정 반복하기보다 **default/userInitiated GCD sentinel·실제 reader callback 경계 등 작은 대조로 정체 위치/우선순위를 검증**한 뒤 가장 작은 결정적 회귀→최소 수정이다. 라이브러리 내부까지 확인하기 전 transport 교체/의존성 변경/BoundedCommand 전체 우선순위 변경으로 확대하지 않는다.
+- **복원/현재 검증:** 임시 helper 단계/시간·print marker·FIONREAD·QoS/비공개 policy 진단·12초 유휴·AgentTerminalView dataReceived/host logging을 모두 제거하고 원본으로 복원했다. 제품/시험 최종 변경0이다. 복원 직후 보호397개가 모두 일치했고, 최종 원본 단독은 **1 PASS5.075초·exit0**(`restored-final.log`)다. 단계 메시지 개선/실패 시 자식 수거도 아직 영구 반영하지 않았다. 원본은 `/tmp/ploc-handoff-original-HandoffWorkspaceTests.swift`, `original-ClaudeTerminalSession.swift`; 임시 시험 버전은 `diagnostic-no-activity.swift`/`diagnostic-policy.swift`다. 기존6초 timeout/RPC·IPC deadline/검사/읽기 전용·MCP 차단/원 세션 복귀·소유 자식 수거 방어를 유지한다.
+- **정리 검사:** ctx 문법/status·diff 공백·맥락 로컬 파일 링크·임시 진단 제거를 확인했다. pinned 합성 시험 host 잔존0이며 보호397개 중 의도한 맥락3개만 변경, 나머지394개 동일·삭제/예상 밖 변경0이다. 제품/시험 변경을 남기지 않아 release/Python/모바일 검증은 다시 실행하지 않았다. 최종 단독은 원본 소스의 debug 제품/시험을 실제 재컴파일했다.
+- **인계/보호:** `feat/codex-collection-probe`/HEAD6007894, `/Users/hyun/dev/ploc-desktop`, 단일 agent·같은 checkout·새 worktree/fork/병렬 agent/commit/push/PR0이다. 착수 `/tmp/ploc-handoff-20261101-handoff-hashes.json`397개에서 이번에는 맥락3개만 의도 갱신한다. 후속 보호 기준은 `/tmp/ploc-handoff-output-20261101-handoff-hashes.json`이다. wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`/pinned cache/live opt-in OFF와 승인된 sandbox 밖 합성 시험만 유지한다. 일반 sandbox의 첫 단독은 중첩 sandbox-exec 종료 때문에 실패했으므로 대상 원인 근거에서 제외했다. 실제 CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS 설정/서비스/비용/배포·Git 게시 보류와 기존 Happy·모바일·DB·burst·Claude·XPC 변경을 보존한다. p99·합성 비교 상태 대기/900KB UNKNOWN·경험 대기는 별도다.
+
+### 새 채팅 인계 — handoff 동시 대기 실패 조사·수정 (2026-11-01)
+
+- **새 요청/다음 범위:** 사용자가 XPC 완료 뒤 “좋아 이제 다음 작업을 수행하자”라고 요청했다. 현재 후속 순서에서 handoff 대기 실패를 먼저 조사·최소 수정·회귀 검증한다. p99/합성 비교 대기는 별도 원인으로 유지한다. 구현·전체 검증이 누적된 경계라 사용자 사전 승인에 따라 같은 checkout의 새 local/xhigh 채팅으로 전환한다. 정확한 컨텍스트 비율은 조회하지 못했다. 새 채팅 생성 뒤 원 채팅은 파일 편집을 멈춘다.
+- **착수 근거:** `tests/PlocDesktopTests/HandoffWorkspaceTests.swift`의 `workspaceHandsOffBothDirectionsAndReturnsToExactImplementationSession`은 최신 기본 동시535개/4 issues에서 **handoff test timeout·17.575초·1 issue**였다(`/tmp/ploc-xpc-execute-final-parallel.log` 990~991행). 같은 최종 소스의 전체 순차에서는 **4.650초 PASS**다(`final-serial.log` 591~592행). 공용 `handoffWait`는 기존6초이며 provider별 구현→검토→수정의 여러 출력/종료 대기에 사용된다. 현재 오류 위치만으로 어느 provider/단계인지 확정할 수 없다. 단독/최소 동시 RED·원인·새 수정/회귀는 아직 없다.
+- **진행:** AGENTS/이 절/바로 아래 XPC 완료 기록·QUALITY-037/036·backlog를 읽고 보호 해시/미커밋 상태를 직접 확인한다. pinned wrapper로 대상 단독→필요한 최소 동시 재현을 만들고 provider/구현·검토·수정/출력·완료·저장·자식 수명 경계를 확인한다. 원인을 확인한 뒤 가장 작은 결정적 회귀→최소 수정→관련 회귀·기본 동시 전체의 대상 해소→변경에 맞는 순차/build·ctx/diff/보호 검사로 닫는다. 기존6초 대기/RPC·IPC deadline 연장·전체 직렬화·검사/기대값 축소·실패 UI 은폐·무근거 재전송으로 통과시키지 않는다. 원 세션 복귀/읽기 전용 검토·MCP 차단/중복 효과·소유 프로세스 수거 방어를 보존한다.
+- **이전 완료/보존:** [XPC 완료](#xpc-후속--긴-병렬-명령의-접수완료-분리-2026-11-01)는 새5·관련61 PASS, 기본 동시에서 대상 실패0, 전체 순차533 PASS/실제CLI2 SKIP·실패0·380.359초, release3제품/앱/helper 서명·strict 검증 exit0이다. 최신 기본 동시의 별도 실패는 handoff1/p992/합성 비교 대기1 issue다. 초기 보호 `/tmp/ploc-xpc-execute-final-hashes.json`의397개는 이번 새 요청 착수 시 모두 일치했다. 이번 전환의 제품/시험 수정0·맥락3개만 갱신하며 후속 기준은 `/tmp/ploc-handoff-20261101-handoff-hashes.json`이다. 기존 Happy·모바일/G6·DB identity·burst·Claude·XPC·비동기 비교 fixture 변경을 모두 보존한다.
+- **환경/보류:** `feat/codex-collection-probe`/HEAD `6007894`, 같은 checkout `/Users/hyun/dev/ploc-desktop`·local·단일 agent다. 새 worktree/fork/병렬 agent·commit/push/PR0. wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`의 pinned cache/live opt-in OFF·기존 승인된 sandbox 밖 합성 시험만 사용한다. 첫 명령은 `test --filter workspaceHandsOffBothDirectionsAndReturnsToExactImplementationSession`이다. 실제 CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS/서비스/비용·배포 보류를 유지한다. fixture4개 제한을 반복하거나 다른 p99/900KB UNKNOWN/경험·비교 상태 대기를 원인 없이 합치지 않는다.
+
+### XPC 후속 — 긴 병렬 명령의 접수·완료 분리 (2026-11-01)
+
+- **현재: 대상 XPC connectionLost 수정·회귀 검증 완료.** 기본 동시 전체에서 대상 XPC가 통과했고 전체 순차는 **535개 집계/533 PASS·실제CLI2 SKIP·실패0·exit0·380.359초**다. release3제품·앱/helper ad-hoc 서명/strict 검증도 **exit0**이다. 기본 동시의 별도4 issues는 아래 후속으로 남으며 전체 동시 안정성을 완료한 것은 아니다. 아래 QoS/drain 미해결 인계는 이번 수정 전 이력이다. 같은 checkout/local·단일 agent로 진행했고 기존 Happy·모바일/G6·DB identity·burst·Claude·비동기 비교 fixture5개와 QoS/drain 수정을 보존했다. commit/push/PR·worktree/fork/병렬 agent0·실제 CLI/auth/모델/개인 자료/USB/G6/계정/OS/서비스/비용/배포 보류다.
+- **원인/RED:** 이전 동일 request의 서버 receive→send 약3.147초가 기존3초 IPC deadline을 넘은 근거를 실제 Git config include FIFO 회귀로 고정했다. Git 읽기를 명시 release 전까지 붙잡으면 원본의 XPC execute는 접수 receipt도 반환하지 못하고 **connectionLost RED·1개/1 issue·5.590초**였다. 콜백 QoS 정체·drain gate의 자가 deadline과 다른 경계다. 제품 timeout이나 전체 suite 동시성을 바꾸지 않았다.
+- **수정 경계:** `RuntimeHost.accept`는 기본적으로 기존 execute에 위임하는 호환 메서드다. `RuntimeWireSession`의 기존 execute 요청은 이를 사용하고, `RuntimeOperationsHost`는 병렬 명령만 durable `dispatching` receipt 저장 뒤 owner Task로 실행한다. 새 wire operation/protocolMajor/DB schema·migration은 없다. **로컬 execute는 기존처럼 실제 완료/원래 오류까지 기다리고, 그 호출의 취소를 소유 Git Task에 전달한다.** 접수 후 XPC 연결 해제/조회 대기 취소는 작업을 재전송하거나 임의 취소하지 않는다. 기존 terminal/output lease 해제와 exactly-once reply는 유지했다.
+- **완료·실패:** `RuntimeWorkspaceClient.performParallel`은 같은 명령ID/접수 tuple의 기존 queryReceipt만100ms 간격으로 조회하며 실제 완료까지 기다린다. 매 IPC의3초 deadline은 유지한다. UI projection의 기존 integrate→needsReview·이전 검토 보존 기대는 수정하지 않았다. receipt의 선택적 `failure: RuntimeFailure?`는 기존 JSON/초기화 호출과 호환되며 완료 뒤 오류 코드를 보존한다. `unknown`/저장 실패/취소는 원 명령ID를 가진 오류로 반환한다. unknown 저장까지 실패하면 genuine dispatching intent를 남기고 storageBlocked health로 대기를 실패시킨다. 재시작은 미확정 intent를 unknown으로만 복구하며 자동 실행0이다.
+- **수거·경합:** engine reservation은 접수 대기→큐 진입→Git→결과 저장 구간 전체를 보호한다. `parallelBusy`는 owner cleanup까지 유지하고, archive/종료는 pending이 있으면 거절한다. 최종 receipt 조회는 owner cleanup 완료도 관측한다. group 조회 뒤 busy 재검사로 actor 재진입 경합을 막고, 기존 scope/epoch/revision/hash/중복 receipt·size/정확히1회 효과 방어를 유지했다.
+- **새 회귀5개(인자6조건):** 실제 Git FIFO의3초 초과 integrate/접수·진행·완료/중복·변조·경합·archive/종료 거절·두 실제 통합 파일; XPC 대기 취소/연결 해제→재연결 조회/효과1회; 로컬 execute 취소의 실제 Git 중단/효과0; 결과 저장 오류의 local/XPC 원 코드·명령ID/재시작; observed·unknown 양쪽 저장 실패의 대기 실패/재시작 unknown/재전송0을 검사한다. FIFO는 자가 timer 없이 release하며 합성 config/FD를 정리한다. 로컬 취소 전달을 제거한 변이는 **1개/3 issues RED·0.719초**, 바이트 복원 뒤 최종 새5개는 **PASS·11.283초·exit0**다. 관련61개 동시 집중은 **PASS·63.807초·exit0**다.
+- **기본 동시 전체:** **535개 집계/4 issues·exit1·81.098초**다. 대상 connectionLost 실패0이며 기존 projection(local/XPC)·새5개·QoS·drain·큰 snapshot 대상이 모두 PASS다. 남은 것은 handoff 대기1 issue, 출력 p992 issues(547.4335/1079.681583ms, 기존250ms 기준), 합성 비교 상태 대기1 issue다. 기존에 별도 후속으로 남긴 이 실패들을 XPC 원인으로 합치거나 검사/기대값을 완화하지 않는다. 실제 CLI2개는 기존 opt-in OFF로 SKIP다.
+- **검증 기록:** wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`, pinned bin/PLOC_SWIFT_SCRATCH_PATH·live opt-in OFF를 유지한다. `/tmp/ploc-xpc-execute-` 접두사의 `red.log`, `green.log`(초기 후보), `cancel-red.log`, `regressions-final.log`, `focused-final.log`, `final-parallel.log`, `final-serial.log`, `build.log`, `final-checks.log`를 구분한다. 최종 새 회귀 filter는 `acceptedParallelIntegrationOutlivesTheIPCDeadlineWithoutLosingItsReceipt|cancelledParallelWaiterKeepsAcceptedWorkQueryableAfterReconnect|localParallelExecutionCancellationStillStopsGitInsteadOfOnlyItsWaiter|parallelCompletionFailureRetainsItsOriginalCodeAndCommandID|unwritableParallelSettlementFailsTheWaiterAndRecoversAsUnknownWithoutReplay`다. 집중은 `RuntimeParallelTests|RuntimeOperationsTests|RuntimeBootstrapTests|RuntimeSpikeDrainTests|RuntimeConnectionLeaseTests|parallelRuntimeProjectionUsesEngineLanesAndRetainsPriorReview|fixturePreparationCannotBlockAnXPCReplyOnItsCallerExecutor`, 전체는 `test`/`test --no-parallel`이다.
+- **보존 기준/범위:** 착수397개는 `/tmp/ploc-xpc-execute-start-hashes.json`으로 모두 일치했다. 의도 수정은 제품8개(`RuntimeOperationsHost`, `RuntimeParallelEngine`, `RuntimeWorkspaceClient`, `InProcessRuntimeHost`, `RuntimeJournal`, protocol의 `RuntimeExecutionContracts`/`RuntimeHost`/`RuntimeXPC`)·`RuntimeParallelTests.swift`·맥락3개다. `mobile/ios/Sources/PlocRuntimeWire/RuntimeExecutionContracts.swift`는 기존 심볼릭 링크로 같은 DTO를 참조하므로 해시도 함께 바뀐다. iOS 경로를 별도 편집한 것이 아니다. 최종 보호 기준은 `/tmp/ploc-xpc-execute-final-hashes.json`이다. 기준397개 중 의도 변경13경로(실제 파일12개+기존 iOS 링크1)·나머지384개 동일·삭제/예상 밖 변경0이며, ctx 문법/status·diff 공백·맥락 로컬 링크/신규 anchor·임시 trace/변이 복원·합성 Runtime/helper 잔존을 확인했다. Python·모바일/iOS 빌드·USB/G6·native UI·실제 CLI 검증을 이번 Swift 합성 결과로 확대하지 않는다.
+
+### XPC 후속 — QoS·drain gate 회귀 통과, 긴 execute 미해결 (2026-11-01)
+
+- **요청은 계속 진행 중이며 완료가 아니다.** 여러 전체 계측/대조·RED→GREEN·전체 검증이 누적된 작업 경계라 사용자 사전 승인에 따라 같은 checkout의 새 local/xhigh 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 못했으며 새 채팅 생성 뒤 원 채팅은 편집을 멈춘다. 기존 async 비교 fixture5개는 보존했다. 이번에는 XPC 송신 QoS/시험용 drain gate를 수정했고, 전체 동시의 남은 projection 실패를 **서버의 긴 integrate 실행**으로 좁혔다. 이전의 첫 handshake/콜백 정체와 구분한다. 새 worktree/fork/병렬 agent/commit/push/PR0·실제 CLI/auth/모델·개인 자료·USB/G6·계정/OS/서비스/비용·배포 보류를 유지한다.
+- **착수/보존:** 이전 인계 보호397개 모두 일치했다. 기준은 `/tmp/ploc-xpc-next-start-hashes.json`(직전 `/tmp/ploc-xpc-20261101-followup-handoff-hashes.json`과 같음)이다. 이번 의도 변경은 `RuntimeXPC.swift`, `SpikeMain.swift`, `RuntimeBootstrapTests.swift`, `RuntimeSpikeDrainTests.swift`와 맥락3개다. 각 코드 원본은 `/tmp/ploc-xpc-next-original-<basename>.swift`에 있다. 임시 `RuntimeXPCListener` 계측은 원본 복원했고 모든 임시 NEXT trace를 제거했다.
+- **확인한 원인1/최소 수정:** 원본 전체 계측에서 caller/server Task 모두 priority21·NSXPC receive/reply QoS21이었다. server가 응답을 보낸 uptime740435.003 뒤 client A86A79 reply는740456.105로 약21초 늦었고 deadline도 함께 지연됐다(`priority-trace.log`). XPC 송신을 `.userInitiated` GCD queue로 옮긴 대조에서는 receive/Task/reply25가 전파됐고 bootstrap/큰 snapshot/fixture 회귀의 초기 deadline 실패가 해소됐다. 현재 RuntimeXPCClient·SpikeClient는 그 queue에서 송신/기존 deadline을 실행한다. 이미 timeout/cancel된 대기 요청은 queue에서 보내기 전에 거른다. deadline 수치·wire/public API/schema·인증/size/receipt 방어·정확히1회 continuation은 유지했다. 특정 GCD 내부 pool 구현이 원인이라고 단정하지 않는다.
+- **확인한 원인2/최소 수정:** QoS 대조에서 남은 abandoned drain의 WAIT 실패는 `DrainGate.wait` 자체3초 deadline이었다. `drain-trace.log`에서 gate deadline→server `ok=false detail=connectionLost`→시험의 drain 기록 대기 timeout을 확인했다. 테스트가 명시적으로 붙잡은 gate를 AsyncStream finish 신호로만 해제한다. 제품/클라이언트 timeout과 close/evidence 고장 주입은 유지하며 성공 ACK를 만들지 않는다. 새 `clientDeadlineDoesNotFailTheHeldHelperDrain`은 client0.1초 timeout 뒤 gate를3100ms 더 붙잡고 자식/FD가 유지되며 reply 없음→명시 release 뒤 실제 drain/late reply 각각1회와 자식/FD 수거를 검사한다.
+- **결정적 RED→GREEN:** 새 `anonymousXPCControlRequestsKeepInteractivePriority`는 낮은 caller priority에서도 실제 익명 XPC handshake/health/거절 응답의 host priority를 확인한다. 원본에서 priority 조건1 issue, drain 회귀에서 조기 reply/FD0/최종 대기3 issues로 **2개/4 issues RED·6.365초**였다. 최소 수정 뒤 **2 PASS·3.368초·exit0**다. 관련 bootstrap/drain/connection lease/operations/projection/기존 fixture 회귀 **39 PASS·14.124초·exit0**다. 실제 명령은 기존 pinned wrapper의 `test --no-parallel --filter 'anonymousXPCControlRequestsKeepInteractivePriority|clientDeadlineDoesNotFailTheHeldHelperDrain'`, 집중은 `test --filter 'RuntimeBootstrapTests|RuntimeSpikeDrainTests|RuntimeConnectionLeaseTests|RuntimeOperationsTests|parallelRuntimeProjectionUsesEngineLanesAndRetainsPriorReview|fixturePreparationCannotBlockAnXPCReplyOnItsCallerExecutor'`다.
+- **남은 XPC 실패의 정확한 경계:** `allops-trace.log`의 request hash `-7339505247708974830`은 execute start740812.564→server receive740812.570/Task740812.571→client DEADLINE740815.574→server send740815.718이다. **서버 실행 약3.147초가 기존3초 IPC deadline을 넘었으며 콜백 정체가 아니다.** `RuntimeWorkspaceProjectionTests.swift`의 parallel XPC 함수380행 `model.integrate()` 뒤 connectionLost/`.integrating` 관찰과 대응한다. 요약은 `/tmp/ploc-xpc-next-long-execute-evidence.txt`다. RuntimeWireSession.execute→RuntimeOperationsHost.executeParallel→RuntimeParallelEngine.integrate/여러 Git 호출→settleOperation을 끝까지 기다리는 경계다. durable `beginParallelOperation`의 `.dispatching` receipt는 이미 존재한다. 이후 UI 상태/검토 실패를 별도 원인으로 세거나 timeout을 늘려 닫지 않는다.
+- **최종 기본 동시(계측 없음):** **530개/8 issues·exit1·71.325초**. bootstrap/drain/큰 snapshot/새 회귀는 통과했고 projection integrate에서5 issues가 남았다. 별도 handoff 대기1·출력 p992 issues는 합치지 않는다. 전체 순차는 **530개 집계/528 PASS·실제CLI2 SKIP·실패0·exit0·350.708초**다(`final-serial.log`). release3제품·앱/helper ad-hoc 서명/strict 검증은 **exit0**다(`build.log`). 같은 pinned bin wrapper/PLOC_SWIFT_SCRATCH_PATH로 `bash scripts/build-macos.sh`를 실행했다. 이번 Swift/시험 변경에서 Python·모바일/USB·native UI·실제 CLI 검증은 새로 실행하지 않았다.
+- **최종 보호/검사:** 최종 기준은 `/tmp/ploc-xpc-next-handoff-hashes.json`이다. 착수397개에서 의도한 코드4개+맥락3개만 바뀌고 삭제/예상 밖 변경0이다. `bash -n scripts/ctx.sh`, `bash scripts/ctx.sh status`, `git diff --check`와 맥락 문서의 로컬 링크 누락0, 이번 합성 Runtime/helper 바이너리 잔존0을 확인했다.
+- **다음:** 먼저 긴 execute를 작은 결정적 회귀로 재현하고, 기존 receipt/진행/완료·shutdown/취소 경계를 확인해 최소 수정한다. 일반 XPC 콜백 지연 해결과 긴 작업의 완료 모델을 구분하고, public 동작/아키텍처 영향이 있으면 먼저 설명한다. timeout 연장·전체 suite 직렬화·검사 축소·무근거 재전송·drain 실패 성공 ACK·실패 UI 은폐를 금지한다. 단순히 기존 projection 기대를 완화해 통과시키지 않는다. Core/Desktop의 다른 동기 Git fixture는 아직 수정하지 않았다.
+
+로그 접두사는 `/tmp/ploc-xpc-next-`이며 wrapper는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`다. `priority-trace.log`는 원본+임시 계측 전체528개/16 issues, `interactive-trace.log`는 송신 QoS만 대조528개/8 issues, `drain-trace.log`는 gate 원인 계측, `allops-trace.log`는 긴 execute 계측528개/12 issues다. `regression-red.log`/`regression-green.log`, `focused.log`, `final-parallel.log`/`final-serial.log`를 구분한다. 앞선 대조에는 최종의 높은 QoS deadline queue/queued pending guard/새2회귀/gate 수정을 모두 포함하지 않는다.
+
+### 새 채팅 인계 — XPC 후속: fixture 후보는 집중 통과·전체 미해결 (2026-11-01)
+
+- **요청은 진행 중이며 완료가 아니다.** 남은 동시 XPC connectionLost의 단독/최소 동시 재현·원인 확인·최소 수정·회귀를 계속한다. 여러 전체 계측/대조 실행이 누적돼 같은 checkout/local/xhigh 새 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 못했다. 새 채팅 생성 뒤 이 채팅은 편집을 멈춘다. fork/worktree/병렬 agent/commit/push/PR0·기존 보류를 유지한다.
+- 먼저 AGENTS·이 절·아래 최초 XPC 인계/Claude 결과·QUALITY-036/035·backlog·git status를 읽는다. 기존 Happy·모바일/G6·DB identity·burst·Claude 수정은 보존했다. 착수 보호397개는 모두 일치했으며 이번 의도 변경은 **Runtime 비교 테스트5개+맥락3개**다. 최종 보호 기준 `/tmp/ploc-xpc-20261101-followup-handoff-hashes.json`, 착수 기준 `/tmp/ploc-xpc-20261101-handoff-hashes.json`. 원본 테스트5개와 임시 계측 전 원본은 `/tmp/ploc-xpc-original-<basename>.swift`에 있다. 제품 XPC/Spike/drain 테스트의 임시 계측은 모두 원본으로 복원했다.
+- **재현/확정 관찰:** 대상만 순차5개(20.678초)·기본 동시5개(9.796초)는 PASS다. 계측 전체527개/12 issues(73.612초)는 drain/큰 snapshot/projection의 **첫 handshake deadline**을 포착했다. 연결 수락은 빨라도 요청 전달·응답 콜백이 수초 늦었고 실제 NSCocoa4099는 시험 실패 뒤 defer invalidation에서도 발생했다. 따라서 손상/실제 연결 종료라고 단정하지 않는다. Runtime만227개/5 issues(59.414초)도 XPC 실패였고, Core202개(12.162초)/Desktop107개(20.734초) 부하는 대상 PASS다.
+- 비교4개 suite+drain+큰 snapshot의 최소 부하 후보63개는 **2 issues/29.056초**였다(큰 snapshot의 execute connectionLost, abandoned drain cancel의 대기 connectionLost). **이것이 전체 모든 XPC 실패의 단일 원인이라는 증거는 없다.** 초기 full 샘플에는 동기 Git fixture의 Process.waitUntilExit/read와 많은 파일/SQLite 작업이 보인다. `/tmp/ploc-xpc-20261101-early-{0..3}.sample.txt`, `running.sample.txt`는 합성 시험 프로세스 샘플이다. Core InputRepository.git도 동기이나 수정하지 않았다.
+- **현재 남긴 후보:** `tests/PlocRuntimeTests/ComparisonStoreTests.swift`의 ComparisonStoreFixture 생성만 async+전용 serial DispatchQueue로 옮겼다. 성공 뒤/실패 때 취소 검사·합성 root 정리를 한다. 같은 파일의 `fixturePreparationCannotBlockAnXPCReplyOnItsCallerExecutor`는 beforeGit 신호로 준비를 붙잡고 같은 caller actor의 실제 익명 XPC handshake가 먼저 완료되는지 검사한다. 원래 동기 init에서는 **connectionLost RED/3.342초**, 비동기 후보에서는 **PASS/0.109초**였다. 초기 gate의4초 자가 해제는 전체에서 잘못 만료되어 제거했고, 현재는 AsyncStream 준비 신호와 명시 release/반환 전 handshake 단언이다. `ComparisonFixture.swift` init 및 Engine/Lifecycle/Provider/StoreTests의 생성 호출50곳은 await로만 연결했다. 제품 deadline/public API/schema/방어는 바꾸지 않았다.
+- **후보 검증의 한계:** 집중64개는31.070초/exit0(현재 retained-focused.log)이고 앞선64개도27.806초/exit0이다. 그러나 전체528개는8 issues/71.899초였고 큰 snapshot의 payloadTooLarge 대신 connectionLost가 남았다. 이 전체는 이전 gate4초 판정도 포함했다. gate 보완+임시 snapshot 계측 전체528개/6 issues/73.350초에서는 큰 snapshot은 PASS했지만 bootstrap/projection/새 회귀의 connectionLost와 p99가 남았다. 즉 후보는 전체 해결로 검증되지 않았다.
+- **추가 확정 관찰:** snapshot 계측에서 조회 약2.7ms+JSON 인코딩 약2.3ms, encoded1,203,487bytes 뒤 작은 payloadTooLarge 응답의 클라이언트 콜백이 약8.39초 늦게 도착했다(`snapshot-trace.log`의 uptime739870.367~739878.762). 같은 실행에서는 timer가 reply보다 늦게 실행되어 snapshot은 통과했다. 큰 JSON 처리 지연만을 원인으로 삼거나 preflight를 덧붙이는 근거가 아니다. GCD/Swift 실행 지연·우선순위·다른 동기 fixture/프로세스 자원 영향은 아직 구분되지 않았다.
+- **제거한 실패 접근:** 독립 비교 fixture 생명주기 최대4개 async admission을 추가했으나 전체528개/5 issues/69.743초에서 bootstrap/drain/큰 snapshot connectionLost가 남았다(`bounded-parallel.log`). 완전 해소 근거가 없어 admission/4개 제한은 **제거했다**. 현재는 Git 준비만 serial queue이며 시험 본문/엔진/생산자 수/전체 suite는 동시다. 무작정 같은 제한을 다시 추가하지 않는다. 비동기 준비 후보+제한 대조가 누적됐으므로 다음 접근은 다시 호출 경계의 근거를 확보한 뒤 결정한다.
+- **다음 작업:** 현재 후보의 집중 통과와 전체 미해결을 구분하고, 가장 작은 결정적 재현을 더 좁힌다. 기존 로그와 원본을 먼저 읽고 원인 미확정인 다른 p99/900KB UNKNOWN/경험·비교 상태 대기를 합치지 않는다. timeout 연장/전체 직렬화/검사 축소/방어 완화/무근거 재전송/거짓 drain ACK는 금지다. 전체 순차·release build는 이번 후보로 **아직 미실행**이고, 후속 수정이 확정된 뒤 관련 회귀→기본 동시 전체 대상→전체 순차/변경에 맞는 build→ctx/diff/보호 hash를 수행한다. 합성 wrapper/live opt-in OFF·sandbox 밖 허용 경계는 최초 인계와 같다.
+
+로그 접두사는 `/tmp/ploc-xpc-20261101-`이며 실제 명령은 기존 wrapper `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`의 `test`다.
+
+| 로그 접미사 | 실제 조건/결과 |
+|---|---|
+| baseline.log / focused-parallel-baseline.log | 최초 대상만 순차/기본 동시 각각5개 PASS |
+| full-trace.log / early.log | 초기 전체 계측527개12 issues / 샘플링 전체(추가 부하 있음) |
+| core-load-trace.log / desktop-load-trace.log / runtime-load-trace.log | Core202 PASS / Desktop107 PASS / Runtime227·5 issues |
+| comparison-load-trace.log | 비교4suite+XPC63개·2 issues·exit1 |
+| fixture-red.log / fixture-green.log | caller actor blocked 동기 init RED / 비동기 init GREEN |
+| focused-final.log / retained-focused.log | 후보64개 PASS(27.806초 / 최종31.070초·exit0) |
+| full-parallel-final.log / snapshot-trace.log | 후보 전체528개8 issues / gate 보완+계측528개6 issues |
+| bounded-parallel.log | fixture4개 제한 대조528개5 issues; 제한 제거 |
+
+### 새 채팅 인계 — XPC connectionLost 조사·수정 (2026-11-01)
+
+- 최신 사용자 요청: **“남은 동시 실행 실패 중 XPC connectionLost 문제부터 원인을 조사하고 수정해줘. 새 세션이 필요하면 컨텍스트를 인계하고 이어서 진행해줘.”** 단독/최소 동시 재현·원인 확인·최소 수정·회귀 검증까지 진행한다. 앞선 Claude 조사/전체 검증이 누적된 작업 경계라 같은 checkout의 새 local/xhigh 채팅으로 전환한다. 정확한 컨텍스트 비율은 조회하지 못했다. 새 채팅 생성 뒤 원 채팅은 파일 편집을 멈춘다. 전체 fork·새 worktree·병렬 agent·commit/push/PR 없이 계속한다.
+- 먼저 AGENTS.md·이 인계·바로 아래 Claude 최신 결과·QUALITY-036/035·backlog 현재 후속·git status를 직접 읽는다. `feat/codex-collection-probe`/HEAD `6007894`의 미커밋 Happy·모바일/G6·DB identity·burst·Claude 테스트 변경을 보존한다. 최신 보호 기준은 `/tmp/ploc-xpc-20261101-handoff-hashes.json`이다. 이전397개 보호 경로는 새 요청 직전 전부 일치했으며 이 요청으로 맥락3문서만 갱신했다. XPC 제품/테스트 수정과 새 재현은 아직 없다.
+- **관찰:** `/tmp/ploc-claude-stale-20261101-full-parallel.log`의 기본 동시527개/12 issues·exit1·85.571초에서 `RuntimeSpikeDrainTests.admissionStopsBeforeExistingConnectionReceivesDrainACK`와 `drainFailureNeverReturnsSuccessAndStillReapsChild(failure: "close")`, `RuntimeOperationsTests.largeRuntimeSnapshotCannotBlockPagedUIOrNewCommandScope`가 `connectionLost`였다. `RuntimeWorkspaceProjectionTests.parallelRuntimeProjectionUsesEngineLanesAndRetainsPriorReview(useXPC: true)`는 storageAvailable=false/model=nil이었다. 같은 원인/실패 단계인지는 미확정이다. 모든 실패 시험 이름은 직전 burst 동시 로그에도 존재한다. 최신 전체 순차는525 PASS/2 SKIP·실패0·365.307초이며 Claude suite는 기본 동시도 PASS다.
+- **조사 대상:** `Sources/PlocRuntimeProtocol/RuntimeXPC.swift`의 RuntimeXPCClient/단일 continuation·3초 deadline·error/reply/cancel 경계, `Sources/PlocRuntime/RuntimeXPCListener.swift`, `tests/fixtures/runtime/spike/SpikeMain.swift`의 SpikeServer/SpikeClient/drain·late reply, 위3개 테스트 파일과 관련 RuntimeWorkspaceClient 흐름을 읽는다. 준비/handshake·hold·실제 drain·큰 snapshot·projection 중 정확히 어느 호출에서 거절되는지 계측한다. 고정 timeout/동시 부하/실제 연결 종료는 후보 가설일 뿐이며 제품/시험 경합을 구분한다.
+- 첫 재현은 기존 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --no-parallel --filter 'RuntimeSpikeDrainTests|largeRuntimeSnapshotCannotBlockPagedUIOrNewCommandScope|parallelRuntimeProjectionUsesEngineLanesAndRetainsPriorReview'`를 새 로그에 실행한다. 단독/대상 기본 동시/필요한 최소 부하를 비교하고 가장 작은 RED를 만든 뒤 수정한다. wrapper는 pinned cache/live opt-in OFF다. 합성 자식·boot identity·중첩 sandbox 검증은 기존에 허용된 sandbox 밖에서 수행하며 실제 CLI/auth/모델은 실행하지 않는다.
+- deadline 연장·suite 전체 직렬화·검사 축소·무근거 재전송·drain 실패를 성공 ACK로 바꾸는 우회는 하지 않는다. 명령ID/epoch/lease/receipt·중복 효과·cancel/disconnect/late reply의 정확히1회 완료와 소유 자식/FD 수거를 보존한다. 수정 후 관련 회귀→기본 동시 전체의 대상 해소→전체 순차/변경에 맞는 build→ctx/diff/보호 해시를 실제 출력으로 확인한다. 다른 출력 p99·900KB UNKNOWN·경험/비교 상태 대기는 원인 확인 없이 같은 사건으로 합치지 않는다.
+- 실제 CLI G-P/auth/모델·개인 원문/DB·Android USB/G6·계정/OS/서비스/비용·배포·Git 게시 보류를 유지한다. 아래 Claude 결과는 완료된 별도 단위이며 되돌리거나 재구현하지 않는다. 최종 release3제품/앱/helper strict 서명·ctx/diff·로컬 링크328개 누락0·합성 Runtime 잔존 프로세스0을 확인했다. 이 새 요청 뒤에는 맥락 갱신/검증만 했으며 새 XPC 테스트/원인 확정은 아직 없다.
+
+### Runtime Claude staleRevision — 출력 경계 동기화 (2026-11-01)
+
+- **원인 확인:** cursor 단독 순차에서 `large=false` staleRevision을 새로 재현했다. 임시 계측에서 준비 출력/UTF-8 첫 바이트 저장은 revision5, 지연된 나머지2바이트 저장은6, `terminalInput`의 expected5/current6으로 `InProcessRuntimeHost.deliverTerminal`이 거절했다. 관련 lease 테스트의 첫 `PRIVATE-KEYS` 입력도 같은5→6을 재현했다. `terminalClientRequired`는 전체 fixture 출력 완료 신호가 아니며, 제품의 정상적인 stale 거절을 테스트 경합으로 일으킨 것이다.
+- **최소 수정:** `tests/PlocRuntimeTests/ClaudePTYTests.swift`만 변경했다. cursor/lease/resize/입력 저장 실패 시험은 기존 `waitForOutput`으로 UTF-8 꼬리까지 관측한 뒤 입력 revision을 얻고, lease 교체 전에는 직전 키의 ECHO도 관측한다. fixed sleep·재전송·timeout 연장·size/기대값 축소·suite 직렬화 추가는 없다. Runtime 제품 소스는 계측 전과 바이트 단위로 같다.
+- **회귀:** 새 `outputAfterInputSnapshotRejectsKeysWithoutConsumingSequence`는 파일 신호로 snapshot 뒤 UTF-8 꼬리 출력을 강제한다. revision 증가→stale 입력 거절→receipt 없음/키 효과0→같은 lease/sequence1의 새 명령 허용→동일 명령 재조회/최종 효과 `END`1회를 검사한다. cursor의4096-byte preview·100000-byte 원문·OLD/foreign/sidechain 제외와 lease/sequence/receipt 방어는 유지한다.
+- **실제 검증:** 관련 Claude/Codex/approval/connection32개 PASS·exit0·14.175초. cursor 양 크기/lease/새 회귀를 묶은10회 반복 모두 PASS다. 전체 순차는 **527개 집계/525 PASS·실제CLI2 SKIP·실패0·exit0·365.307초**, 기본 동시에서는 **ClaudePTYTests 전체 PASS**, 전체527개/12 issues·exit1·85.571초다. release3제품·앱/helper ad-hoc 서명/strict 검증도 exit0이다.
+- **별도 미해결:** 기본 동시의 XPC drain/큰 snapshot·병렬 projection·900KB 출력 UNKNOWN/빈 page·출력 p99·경험/비교 상태 대기다. 실패 시험 이름은 모두 직전 `ploc-burst-20261101-final-parallel-eof.log`에도 존재한다. 이전15→현재12 issues를3건 해결로 해석하지 않으며 근본 원인도 이번 수정으로 확정하지 않는다. 이번 동시에서도 burst/RPC/PTY 대상은 통과했다. 순차 출력 부하의 승인 저장 p99는 생산자1/4/8에서15.450/38.191/56.477ms로 기존250ms 기준을 통과했지만 동시의 같은 기준 실패는 남는다.
+- 로그는 `/tmp/ploc-claude-stale-20261101-` 접두사다. [QUALITY-035](decisions.md#quality-035-runtime-claude-stalerevision-조사수정-승인과-인계)를 따른다. 기존 Happy·모바일/G6·DB identity·burst 변경, 실제 CLI/auth/모델·개인 원문/DB·USB/G6·계정/OS/서비스/비용·Git 게시 보류를 유지한다.
+
+| 실제 실행 | 결과 | 로그 접미사 |
+|---|---|---|
+| 수정 전 cursor 단독 순차/임시 revision 계측 | `large=false` staleRevision RED·expected5/current6 | `baseline.log`, `trace.log` |
+| 관련 lease 단독 계측 | 첫 `PRIVATE-KEYS`도 expected5/current6 RED | `lease-trace-1.log` |
+| 관련 `--no-parallel --filter 'ClaudePTYTests\|CodexAdapterTests\|RuntimeConnectionLeaseTests\|RuntimeApprovalTests'` | **32 PASS·exit0** | `focused-final.log` |
+| cursor 양 크기/lease/새 회귀 `--skip-build --no-parallel`10회 | **10/10 PASS·exit0** | `repeat-summary.log`, `repeat-1.log`~`repeat-10.log` |
+| 전체 `test --no-parallel` | **525 PASS·2 SKIP·실패0·exit0** | `full-serial.log` |
+| 전체 `test` 기본 동시 | ClaudePTYTests 전체 PASS; 전체12 issues·exit1 | `full-parallel.log` |
+| `bash scripts/build-macos.sh` (기존 pinned wrapper/PLOC_SWIFT_SCRATCH_PATH) | release3제품·앱/helper 서명/strict 검증 exit0 | `build.log` |
+
+검증 wrapper는 기존 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`이며 live opt-in OFF·pinned cache·허용된 sandbox 밖 합성 자식만 사용했다. 인계 보호397개 경로의 의도 변경은 테스트1·맥락3문서뿐이며 삭제0/기존 Happy·모바일·DB·burst 변경을 보존했다. 최종 보호 기준은 `/tmp/ploc-claude-stale-20261101-final-hashes.json`이다. 앱 UI·Python·모바일 시험은 테스트 파일만 바뀐 이번 작업에서 새로 실행하지 않았다.
+
+### 새 채팅 인계 — Runtime Claude staleRevision 조사·수정 (2026-11-01)
+
+> 아래는 착수 전 인계다. 현재 원인·수정·검증은 위 출력 경계 동기화 기록을 우선한다.
+
+- 최신 사용자 요청: **“남은 Runtime Claude staleRevision 오류부터 원인을 조사하고 수정해줘. 새 세션이 필요하면 컨텍스트를 인계하고 이어서 진행해줘.”** 재현·원인 확인·최소 수정·회귀 검증까지 승인됐다. 앞선 burst 조사/전체 검증이 길어져 프로젝트 규칙에 따라 같은 checkout의 새 local/xhigh 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 못했으며 추정값을 사실로 쓰지 않는다. 새 채팅 생성 후 원 채팅은 파일 편집/구현을 멈춘다. 전체 fork·새 worktree·병렬 agent·commit/push/PR 없이 진행한다.
+- 먼저 AGENTS.md·이 인계·아래 burst 최신 결과/검증 표·QUALITY-035/034·backlog 현재 후속·git status를 직접 읽는다. branch `feat/codex-collection-probe`/HEAD `6007894`의 미커밋 Happy·모바일/G6·DB identity·burst 수정은 보존한다. 최신 보호 기준은 `/tmp/ploc-claude-stale-20261101-handoff-hashes.json`이며 맥락3문서는 이 인계로 추가 변경됐다. Runtime staleRevision 제품/테스트 수정은 아직 없으며 새 요청 뒤 새 재현도 아직 실행하지 않았다.
+- 대상은 `tests/PlocRuntimeTests/ClaudePTYTests.swift`의 `exactResponseCursorExcludesOldAndSidechainMessages`(192행 부근, large=false/true)와 helper `inputCommand`(362행 부근)다. 본문은 OLD 원문 offset을 보존하고 새 응답/sidechain을 기록한 합성 CLI를 시작한 뒤 terminal lease를 얻어 END를 전송한다. 최종 cursor·4096-byte 미리보기/100000-byte 정확 원문·OLD/foreign/sidechain 제외가 검사 목적이다. timeout/기대값/large 조건을 줄이지 않는다.
+- **실제 관찰:** `/tmp/ploc-burst-20261101-final-serial.log`에서526개 중523 PASS·2 SKIP·large=true staleRevision1실패(exit1·342.625초). `/tmp/ploc-burst-20261101-final-recheck.log`의 Desktop 대상+cursor 집중15개에서도 large=true1실패다. 다른 테스트 없는 `claude-isolated.log`의 단독 순차는 large=false1실패·large=true PASS(exit1·1.076초)다. 원인/발생 지점을 아직 확정하지 않았으며 어느 size에도 나타날 수 있다. 과거 동시 baseline에도 같은 staleRevision 이력이 있다.
+- **조사 순서:** `investigate`/`systematic-debugging`으로 단독 RED를 새 로그에 확보하고 정확히 어느 명령/검사에서 staleRevision이 발생하는지 추적한다. `Sources/PlocRuntime/InProcessRuntimeHost.swift`의 revision 검사/terminalInput(특히609행 부근), ClaudeRuntimeExecution/ClaudePTYAdapter, attachTerminal·snapshot·출력/상태 revision 갱신·input 수락/receipt 경계를 읽는다. helper가 snapshot.revision을 읽어 명령을 만든 뒤 execute 전 다른 이벤트가 revision을 바꾸는 가능성은 **가설**이다. 올바른 stale 거절인지 제품/테스트 경합인지 결정적 재현으로 구분한다. revision 검사 무력화·임의 재전송·lease/sequence/명령ID/중복 효과 방어 완화로 통과시키지 않는다.
+- 검증 wrapper는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`(pinned cache·live opt-in OFF)다. 첫 command는 `test --no-parallel --filter exactResponseCursorExcludesOldAndSidechainMessages`이며 필요하면 같은 조건 반복/기본 동시를 비교한다. 합성 자식·boot identity·중첩 sandbox 검증은 기존에 승인된 sandbox 밖에서 수행했고 실제 CLI/auth/model은 실행하지 않는다. 가장 작은 RED→최소 수정→양 size/관련 lease·replay·receipt/다른 제공자 회귀→전체 순차/동시·변경에 맞는 build 및 ctx/diff 검증을 수행한다. 나머지 XPC/p99/비교 상태 실패는 별도 후속으로 구분한다.
+- 기존 burst는 소스1·테스트2 수정 뒤 집중13 PASS·실제CLI1 SKIP, 기본 동시2회 대상 PASS, release3제품/앱/helper 서명 exit0이다. 전체 동시526개/15 issues·전체 순차의 위 staleRevision1실패는 여전히 남았다. 과거 성공으로 새 수정의 검증 완료를 주장하지 않는다. 설치 CLI G-P/실제 모델·개인 원문/DB·Android USB/G6·계정/OS/서비스/비용·배포·Git 게시 보류를 유지한다.
+- 사용자 모델 비교 질문(Sol6.1 xhigh vs Astra6 high/xhigh)은 원 채팅이 공식 문서 근거와 작업별 추천으로 답한다. 모델을 비교 질문만으로 임의 변경하지 않는다. 새 채팅에는 thinking=xhigh를 명시하고 모델 override는 추가하지 않는다.
+
+### burst 전달 지연 수정·PTY 동시 회귀 검증 (2026-11-01)
+
+- 같은 checkout에서 기존 Happy·모바일/G6·DB identity 미커밋 변경을 보존하고 RPC 소스1개·Desktop 테스트2개만 수정했다. 설치 CLI/auth/모델·개인 자료·USB/G6·계정/OS/서비스/비용·Git 게시·새 worktree/agent 실행은 없다.
+- **관찰/원인:** 두 대상만 실행하면 통과하지만 기본 동시 전체에서 burst 3조건이 재현됐다. 계측에서 자식의500개 생산 완료·pipe 50KB 이상 수신 후에도 MainActor 소비가162~165개였다. token별 `Thread.sleep(0.002)`를 제거한 대조군도 timeout됐고, 대기 데이터의 각 작은 pipe 조각마다 비동기 순회를 다시 거치는 비용과 공유 MainActor의 인위적 blocking을 함께 다뤘다. 출력 유실이나 PTY 고유 결함을 원인으로 확정하지 않는다.
+- **수정:** `CodexRPCConnection`은 bytes를 lock으로 보호한 기존12MiB 예산 안에 보존하고 준비 알림만1개로 병합한다. 대기/파싱 중 bytes·객체 비용을 계속 계산하고 가져온 배치의 비용은 오류/취소 때도 해제하며32프레임마다 양보한다. 순서·명시 초과 실패·요청/제품 timeout·public API/schema·build/CI는 유지한다.
+- **회귀 목적 보존:** 느린 소비는500개 조각을 먼저 모두 대기시킨 뒤 MainActor 밖에서2ms씩 suspend하며 전체 순서를 검사한다. 실제 RPC는 별도3조건으로500개 고유 토큰·승인 이전 전체 출력·거절/완료·직후 EOF를 검사하고 기존5초 조건을 유지한다. PTY는 기존 실행/그룹 수거/종료 직전 화면 보존에 `CLI_EXIT` 미포함 단언을 추가했다. token 축소·timeout 연장·suite 직렬화는 하지 않았다.
+- **현재 결과:** 최종 대상 집중14개 집계13 PASS·실제CLI1 SKIP(exit0·1.470초); 32개 이후 bytes를 버리는 임시 변이는 느린 소비3조건 모두 RED이며 최종 소스 복원 뒤 GREEN이다. 기본 동시 전체2회에서 burst/RPC/PTY는 모두 PASS다. 첫526개/7 issues/69.322초, EOF까지 포함한 최종526개/15 issues/68.491초이며 **전체 동시는 여전히 실패**다. 단순 issues 개수의 증감을 개선/회귀 수로 해석하지 않는다.
+- **한계:** 이번에는 PTY 고유 실패를 재현하지 못했고 `ClaudeTerminalSession`/SwiftTerm은 변경하지 않았다. 기존5초 내 화면 미관측의 독립 원인을 수정 완료로 주장하지 않는다. 전체 순차526개는523 PASS·실제CLI2 SKIP·`ClaudePTYTests.exactResponseCursorExcludesOldAndSidechainMessages`의 `staleRevision` 1실패(exit1·342.625초)다. 이 별도 Runtime 경로는 단독 순차에서도 `large=false`로 재현됐으며 이번 Desktop 변경 경로를 호출하지 않는다. 원인/수정 완료로 추정하지 않고 후속으로 남긴다. release3제품·앱/helper ad-hoc 서명/strict 검증은 exit0이다.
+- 로그는 `/tmp/ploc-burst-20261101-` 접두사다. 다음은 단독에서도 재현된 Runtime Claude `staleRevision`, XPC drain/snapshot·projection의 connectionLost/권한 상태·출력 p99·비교 상태 대기·전역 FD 계측과900KB 출력 UNKNOWN/빈 page의 별도 조사다. [QUALITY-034](decisions.md#quality-034-burstpty-동시-출력-실패-조사수정-승인)·[현재 후속](backlog.md#현재-후속--전체-재검토-2026-11-01)을 따른다.
+
+
+검증 wrapper는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`이며 live opt-in OFF·pinned cache·승인된 sandbox 밖 합성 자식만 사용했다. 로그 경로는 `/tmp/ploc-burst-20261101-<접미사>`다.
+
+| 실제 실행 | 결과 | 로그 접미사 |
+|---|---|---|
+| 수정 전 두 대상 집중 / 기본 동시 전체 | 집중2 PASS; 전체524개/12 issues·burst3조건 timeout·exit1 | `baseline.log`, `full-baseline.log` |
+| 생산/pipe/소비 계측 및 MainActor sleep 제거 대조군 | 둘 다 burst timeout 유지; 임시 계측은 최종 소스에서 제거 | `trace.log`, `nonblocking-control.log` |
+| 32개 이후 bytes 유실 임시 변이 | 느린 소비3조건 모두 RED·exit1; finally에서 소스 복원 | `drop-mutation-red.log` |
+| 최종 `test --filter 'codex|terminalHostsRealPTY'` | **13 PASS·실제CLI1 SKIP·실패0·exit0·1.470초** | `target-final.log` |
+| 기본 동시 `test` 2회 | 대상 전부 PASS; 전체526개/7 issues 및 EOF 포함526개/15 issues·둘 다exit1 | `final-parallel.log`, `final-parallel-eof.log` |
+| 전체 `test --no-parallel` | **523 PASS·2 SKIP·Runtime Claude staleRevision1실패·exit1·342.625초** | `final-serial.log` |
+| Runtime Claude cursor만 `test --no-parallel --filter exactResponseCursorExcludesOldAndSidechainMessages` | `large=false` staleRevision1건 재현·exit1·1.076초; 수정하지 않음 | `claude-isolated.log` |
+| `bash scripts/build-macos.sh` (기존 pinned wrapper/PLOC_SWIFT_SCRATCH_PATH) | release3제품·앱/helper ad-hoc 서명/strict 검증 exit0 | `build.log` |
+
+순차 출력 부하의 승인 저장 p99는 생산자1/4/8에서13.340/26.466/43.529ms로 기존250ms 기준을 통과했다. 동시 부하에서는 같은 기준 실패를 유지한다. 최종 hash 대조의 의도 변경은 RPC1·테스트2·맥락3문서뿐이며 이전 Happy·모바일/G6·DB 수정은 보존했다. `git diff --check`·`bash -n scripts/ctx.sh`·`bash scripts/ctx.sh status`를 함께 확인했다.
+
+### 새 채팅 인계 — burst/PTY 동시 출력 실패 조사·수정 (2026-11-01)
+
+> 아래는 착수 전 인계다. 현재 구현·검증 상태는 위 burst 전달 지연 후속을 우선한다.
+
+- 최신 사용자 요청: **“남은 동시 실행 실패 중 burst/PTY 출력 문제부터 원인을 조사하고 수정해줘. 새 세션이 필요하면 컨텍스트를 인계하고 이어서 진행해줘.”** 조사·재현·최소 수정·회귀 검증까지 승인됐다. 앞선 긴 재검토/전체 검증 경계에서 같은 프로젝트의 새 local/xhigh 채팅으로 인계하며 원 채팅은 생성 후 편집을 멈춘다. 전체 대화 fork·새 worktree·병렬 agent·commit/push/PR은 하지 않는다.
+- 먼저 AGENT_RULES·이 인계·아래 현재 정본/검증 표·QUALITY-033/034·backlog 현재 후속·현재 git status를 직접 읽는다. 같은 `feat/codex-collection-probe`/HEAD `6007894`의 미커밋 Happy·모바일·DB 수정은 보존한다. DB root/main identity 수정은 완료된 별도 단위이며 되돌리거나 재구현하지 않는다. 이전 원문/코드의 기준 해시는 `/tmp/ploc-review-20261101-after.json`이다(이 인계로 맥락3문서만 추가 변경).
+- 대상은 `tests/PlocDesktopTests/CodexSessionTests.swift`의 `codexKeepsBurstOutputWhenConsumerIsSlowerThanPipe`(인자0/1/2)와 `AgentWorkspaceTests.swift`의 `terminalHostsRealPTYAndStopsOwnedProcessGroup`다. `Sources/PlocDesktop/CodexSession.swift`·그 RPC 연결/pipe 전달·`ClaudeTerminalSession.swift`와 기존 테스트/SwiftTerm 패턴을 먼저 읽는다. 새 제품 수정은 아직 없고 이 사용자 요청 뒤 새 시험도 아직 실행하지 않았다.
+- 관찰 근거: `/tmp/ploc-review-20261101-swift-parallel.log`에서 burst는 5초 대기 뒤 token132/136/139개, 추가 진단 대기 뒤246/247/264개·approval=false·failure=none이다. fixture는500개 delta를 보내고 MainActor `onOutput`에서 매번 `Thread.sleep(0.002)`를 호출한다. 이 사실만으로 데이터 유실·MainActor 기아·고정 지연 중 하나를 원인으로 확정하지 않는다. PTY는5초 안 `PTY_OK:True`가 보이지 않았고 stop 뒤 보존 transcript에도 없었다. `beforeStopTranscript`는 stop 직전 화면을 고정하는 기존 계약이다.
+- 다음: `investigate`/`systematic-debugging`으로 단독·두 대상 동시·재현에 필요한 최소 부하를 비교하고 생산→pipe 수신→MainActor 소비→완료/PTY 화면 반영 경계를 추적한다. 가장 작은 재현 RED를 먼저 확보한 뒤 TDD로 수정한다. 제품/test timeout 연장·토큰 수 축소·전체 suite 직렬화만으로 통과시키지 않는다. 테스트 자체가 잘못된 경우에도 기존 검사 목적과 완료 조건을 근거로 설명하고 보존한다. 조사용 로그/임시 코드는 최종 소스에 남기지 않는다.
+- 검증 wrapper는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`이며 live opt-in OFF다. 먼저 `test --filter 'codexKeepsBurstOutputWhenConsumerIsSlowerThanPipe|terminalHostsRealPTYAndStopsOwnedProcessGroup'`를 새 로그에 실행한다. boot identity/중첩 sandbox/합성 자식 검증은 앞서 허용된 sandbox 밖에서 수행했으며 실제 CLI/auth/model을 실행하지 않는다. 이후 관련 회귀·기본 동시 전체에서 두 실패의 해소를 확인하고, 나머지 동시 실패와 구분한다. source 변경에 맞는 순차 회귀/build·문서/ctx 검사도 수행한다.
+- 설치 CLI G-P/실제 모델·개인 원문/DB·Android USB/G6·계정/OS/서비스/비용·배포·Git 게시 보류를 유지한다. XPC drain/출력 p99/비교 상태 대기는 별도 후속이며 검증 중 관찰은 보존한다. 실제 모델/기기 시험을 이번 승인에 포함하지 않는다.
+
+### 현재 정본 — 재검토와 다음 작업 (2026-11-01)
+
+- 사용자 요청: 지금까지 작업을 재검토하고 컨텍스트를 최신화한 뒤 다음 작업을 이어간다. 아래 이전 세션 인계의 ‘미구현/다음 작업’은 당시 이력이며 현재 실행 지시가 아니다.
+- 현재 checkout은 `feat/codex-collection-probe`, HEAD `6007894`다. 기존 미커밋 변경에는 Happy 비교 전체와 모바일/G6 후속 시험·문서가 함께 있으므로 보존한다. 비교 owner/UI/별도 sidecar·installed `not-proven` 차단·read-only/Quit 연결을 코드에서 재확인했다. SwiftTerm 1.20.0은 현재 `Package.swift`의 기존 의존성이다.
+- Happy T0~T8 구현·무모델 UI/build의 과거 완료 근거는 [최종 검증](../happy-comparison-validation.md#t8-최종-합성-통합문서롤백-점검--완료-2026-10-30)이다. 이번에는 전체 Swift와 release build/서명을 새로 확인했으며 native UI·모바일 실기·실제 CLI는 실행하지 않았다.
+- 다음 단위였던 **DB 경로 교체 뒤 접수/읽기 차단 누락은 수정·검증 완료**다. journal은 권한/파일 종류만 검사하고 열린 DB와 경로의 device/inode 일치를 고정하지 않았다. 부하 없는 상위 폴더 교체에서도 차단 누락 7 issues를 재현한 뒤 root/main DB identity를 고정하고 SQL 실행/준비·파일 보호 직전에 재검사한다. SQLite가 재생성하는 WAL/SHM은 고정하지 않는다. 변경은 `RuntimeJournal.swift`·`InProcessRuntimeTests.swift`와 맥락3문서뿐이며 기존 모바일/비교 소스의 시작 해시를 유지했다.
+- 전체 순차는 **522 PASS·실제 CLI2 SKIP·실패0**이다. 기본 동시 실행에서는 DB 교체 회귀가 통과했으나 **11 issues가 남았다**. 실패 구성은 실행마다 달라 수정 전17→수정 후11을 6건 해결로 해석하지 않는다. 남은 항목과 다음 조사는 [backlog](backlog.md#현재-후속--전체-재검토-2026-11-01)를 따른다.
+- 실제 설치 CLI G-P/모델·가치 실험은 미입증·별도 승인 대상이다. Android USB 시험은 [REMOTE-032](decisions.md#remote-032-승인-대기-정체의-새-세션-조사수정)의 명시 보류를 유지한다. 개인 자료·계정/OS/서비스/비용·Git 게시를 실행하지 않는다.
+
+검증은 기존 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`의 pinned cache·live opt-in OFF와 허용된 sandbox 밖 합성 실행을 사용했다. 제품 timeout·테스트 기대·public API/schema·build/CI는 변경하지 않았다. 로그는 `/tmp/ploc-review-20261101-` 접두사다.
+
+| 실제 실행 | 결과 | 로그 접미사 |
+|---|---|---|
+| 수정 전 `swift-check test` | 523개 집계·17 issues·exit1·83.362초 | `swift-baseline.log` |
+| DB 집중 회귀 RED→GREEN | RED 7 issues → 2 PASS·exit0; 새 시험은 3가지 경로 변경 × 읽기 선행 여부 6조건 | `db-red.log`, `db-green.log` |
+| 최종 `swift-check test --no-parallel` | **522 PASS·2 SKIP·실패0·exit0·375.110초** | `swift-serial.log` |
+| 최종 `swift-check test` 기본 동시 | 524개 집계·11 issues·exit1·71.185초; DB 기존/신규 회귀 통과 | `swift-parallel.log` |
+| `bash scripts/build-macos.sh` | release 3제품·앱/helper ad-hoc 서명·strict 검증 exit0 | `build.log` |
+
+순차 출력 부하 시험의 승인 저장 p99는 생산자1/4/8에서 각각8.196/23.531/40.289ms로 기존250ms 기준을 통과했다. 전체 동시 실행의 같은 기준 실패는 별도 미해결이며 이 수치를 실제 모델/폰 지연으로 확대하지 않는다. `--skip-update` 경고는 기존 임시 wrapper의 deprecated 옵션이며 제품 스크립트 수정 없이 빌드를 마쳤다.
+
+### 이전 세션 상세 이력 (2026-10-30 이하)
+
+2026-10-30 Happy 최종: **승인된 T0~T8 구현·무모델 검증 완료**. 전체 순차 Swift **521 PASS·실제 CLI2 SKIP·실패0(523개 집계, 292.292초)**와 마지막 파일 찾기 UI 뒤 Workspace18개 통과, release 앱/helper build·서명 exit0이다. 합성 native의 좁은/넓은 화면·원문 실제 검색·읽기 위치/인용 focus·200%·긴 이력·손상 차단·read-only Quit를 확인했다. **설치 CLI G-P/실제 모델·가치 실험은 미입증·별도 승인 대상으로 계속 차단**한다. 기본 동시 실행17 issues는 보존하며 순차 통과와 구분한다. [최종 근거](../happy-comparison-validation.md)를 우선하고 아래 단계별 인계는 당시 이력으로 읽는다.
+
+### Happy T0~T8 무모델 완료·남은 gate (2026-10-30)
+
+- 이번 마무리는 App/ComparisonWorkspaceModel/View/WorkspaceTests4개와 README·맥락/계획/검증 문서만 변경했다. 단일 owner 안에서 비교별 읽기 상태를 유지하고, native 찾기/인용 이전·다음·focus·높이/큰 글씨를 연결했다. native에서 재현한 행 hit 영역·중첩 scroll 복원·버튼 focus 문제를 수정해 재확인했다.
+- 실제 검증과 기본 동시 실행 실패·대표 창 정밀 크기/VoiceOver/사용자 사용성 측정 등 한계는 [T8/T7 최종 기록](../happy-comparison-validation.md)을 따른다. 전체 Swift command는 pinned/cache·live OFF wrapper의 `test --no-parallel`이며 521 PASS·2 SKIP·exit0이다. 기존 build 스크립트·제품 timeout/테스트 기준을 바꾸지 않았다.
+- 정상 fixture `/private/tmp/ploc-comparison-ui.qkNXBS`, 경로 identity 거절 복사본, 새 원문 손상 fixture는 각각56개 파일 hash가 UI 조작 전후 같다. metadata 목록/이력은 보존하고 손상 원문·새 판단을 막는다. read-only Quit는 모두 exit0이며 개인 DB/설치 CLI/auth/모델·기기/USB/OS 설정·계정/서비스/비용/Git 게시0이다.
+- 단계별 baseline25개 중21개 hash 유지·의도한 Desktop4개만 변경, 보호 모바일/G6 10개 변경0이다. 기존 source lease·launcher/C·journal/wire/mobile/build/CI 경계는 유지한다. no worktree/fork/병렬 agent·commit/push/PR이다. 같은 checkout의 미커밋 변경을 그대로 남긴다.
+- 승인된 구현을 더 기다리는 상태가 아니다. 다음은 사용자가 별도로 요청한 경우의 설치 CLI별 G-P 사전 증거 검증 → 자료/범위/비용을 정한 실제 비교다. 권한/지침/envelope/빈 cwd 증거가 없으면 양쪽 prompt0을 유지한다. 기존 모바일/G6·USB 보류는 별도다.
+
+### 새 채팅 인계 — Happy T7 잔여 UX·T8 최종 검증 (2026-10-30)
+
+- 승인된 전체 목표를 유지한다: 사용자 ‘설계결과를 claude에게 검토받은 뒤 구현’→v3 PASS→T0~T6 및 이번 T7 주요 구현/합성 검증. 추가 구현 승인/중요 계약 변경 없는 외부 검토를 반복하지 않는다. 긴 구현 경계에서 같은 checkout 새 local/xhigh 채팅으로 최소 인계하며 생성 후 원 채팅은 편집을 멈춘다. 현재 모델/미커밋 변경 보존·새 worktree/fork·병렬 agent·Git commit/push/PR0이다.
+- 먼저 AGENT_RULES·이 인계/Next Actions·HARNESS-031·backlog Happy 최신·`docs/happy-comparison-validation.md` T7·UI/UX v3·기술 계획 T7/T8와 실행/저장 계약·현재 status/branch를 읽는다. branch는 `feat/codex-collection-probe`다. 과거 MASTER_PLAN 전체를 복제하지 않는다.
+- 신규 Desktop `ComparisonWorkspaceModel`/`ComparisonWorkspaceView`, 새 `ComparisonSourceTests`/`ComparisonLifecycleTests`/`ComparisonWorkspaceTests`를 재사용한다. 수정은 기존 비교 `ComparisonInput`(catalog/실제 drift observer·private helper 재사용), `ComparisonEngine`(preview/start/terminal/decide 관측·판단 대기 Quit·parent), `ComparisonStore`(검증 control metadata 열람 진입점), `PlocDesktopApp`(owner1/영역/종료 합산/읽기 전용)다. 기존 provider/launcher/C·lease/journal/wire/mobile/build/CI는 바꾸지 않았다.
+- model은 engine protocol만 호출하며 store/provider를 view에서 열지 않는다. 복원 가드·선택 세대·초안/전송 확인 무효화·접수 미확인 payload 잠금/같은 ID 조회·확정 거절 뒤 새 ID·명시 대상 재확인·source/원문 검증·모든 Quit owner 시도를 연결했다. 새 비교 준비 전 sidecar/engine0, read-only start/판단/현재 source 관측0이다. source 관측은 HEAD와 선택 bytes/mode를 별도로 UI에 주며 stored input을 바꾸지 않는다. 안전한 경로/읽기 중 변경을 확인하지 못하면 unavailable다.
+- engine 기본 실제 drift를 preview/start/종료/판단에 연결했다. async start의 await 뒤 receipt/closing/busy/preview/input을 재검사한다. 판단 observer 대기도 pending으로 Quit에 합산한다. 접수 receipt가 보여도 storageBlocked면 초안 잠금을 풀지 않는다. 손상 artifact가 있으면 control metadata만으로 기록 목록을 유지하고 모든 새 판단을 막으며 손상 bytes를 정상 원문으로 표시하지 않는다. read-only owner는 쓰기/실행이 없어 손상 열람 후에도 Quit 가능하다. metadata 진입점은 usable 근거가 아니다.
+- **T7 잔여 UX를 먼저 마친 뒤 T8을 완료한다.** 현재 넓은 후보별 독립 scroll/위치 모드 단일 scroll·좁은 후보 Picker·원문 sheet/넓은 인용 drawer·판단/이력은 있다. 설계의 후보 전환 ⌥1/⌥2·원문 ⌘F focus/실제 검색 이동, 보기/후보별 읽던 위치의 영역 재진입 보존, 인용 focus 복귀/이전·다음/높이 조절·compact header/주장 최소높이, 큰 글씨200%·긴 원문/이력 fixture는 아직 마무리/검증하지 않았다. native에서 실제 잘림·표시/keyboard 문제를 확인하고 최소 수정한다. 완료로 축소하거나 새 승인 대기를 만들지 않는다.
+- 최종 비교 집중 command는 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter 'Comparison(Input|Models|Response|Citation|Source|Store|Engine|Provider|Lifecycle|Workspace)Tests'`: **104개 exit0·28.807초**, `/tmp/ploc-comparison-t7-final2.log`다. installed CLI/live opt-in OFF·exact allowlist synthetic child만 sandbox 밖 실행했다. 신규21개(Source3/Lifecycle3/Workspace15, exporter가 flags 없으면 효과0인 method 포함)+기존83개다. 기존 계획의 화면 회귀 filter로 **39개 exit0·12.944초**(`/tmp/ploc-comparison-t7-regressions.log`), 실제 함수명 filter 추가 실행37개 exit0·12.231초(`/tmp/ploc-comparison-t7-regressions-final.log`). 후자는 이전 검토 열람/설치 CLI fallback 차단2개를 제외한 부분집합이다. 전체 Swift/build/native 완료가 아니다.
+- 두 export env를 실제 지정한 `nativeReadOnlyFixture` **1개 exit0·0.616초**(`/tmp/ploc-comparison-t7-native-fixture.log`). 보존 root는 `/private/tmp/ploc-comparison-ui.3rOUpO` (`/tmp/ploc-comparison-t7-ui-root.txt`)이며 Comparable/degraded/resolved UNKNOWN3개가 있다. **앱 launch/화면 조작은 아직0**이다. fixture는 빈 private `/private/tmp/ploc-comparison-ui.*`만 허용하며 nonempty/다른 root/symlink를 거절한다. 현재 작고 같은 질문/claim1개·판단 이력0이라 T8 long/이력 확인에는 exporter를 보완하고 새 빈 root를 쓴다. 기존 root에 재생성하지 않는다.
+- 검증 wrapper/cache는 이전 scratch `/private/tmp/ploc-comparison-check.i5wbssl8`다. 일반 환경의 module cache/네트워크·boot identity/중첩 sandbox 차이가 있으므로 제품/build/CI를 완화하지 않는다. build는 `scripts/build-macos.sh`의 scratch env와 pinned Swift/cache wrapper를 private tmp에서 준비해 수행할 수 있다. 설치 CLI/auth/모델·계정/서비스/OS/비용·배포·개인 DB/원문·모바일/G6/USB를 실행하지 않는다. 전체 root Swift의 합성 회귀와 실제 모바일/기기 시험을 구분한다.
+- T7 소스/테스트9개 hash는 `/tmp/ploc-comparison-t7-hashes.json`이다. 단계별 최신 baseline29개 중26개 변경0, 의도한 비교 Input/Engine/Store3개만 변경했다. 보호 모바일/G6 10개 변경0이다. `PlocDesktopApp`은 이번 의도 수정이다. 검증된 native/설치 CLI 지원을 추정하지 않는다. G-P 미입증 양쪽 prompt 차단·독립2+사람·평가/병합0·형제 출력 전달0·인용일치≠진실/동일위치≠합의를 유지한다.
+
+2026-10-30 Happy 최신: **T0~T6 구현·집중 무모델 검증 완료, T7~T8 미구현**이다. 비교 전용 synthetic-v1 Codex/Claude protocol·installed G-P 차단·allowlist protocol/usage/시간/claims 저장을 추가했다. [실제 검증](../happy-comparison-validation.md)의 전체 비교 집중83개(exit0·27.081초)와 기존 provider/등록/정책30개(exit0·9.587초)가 통과했다. 설치 CLI 지원·UI·실제 drift·전체 Swift/build/native 완료는 아니며 아래 인계로 계속한다. 아래 T6 미구현은 당시 이력이다.
+
+### 새 채팅 인계 — Happy T7~T8 순차 구현 (2026-10-30)
+
+- 승인된 전체 목표를 유지한다: 사용자 ‘설계결과를 claude에게 검토받은 뒤 구현’→v3 PASS→T0~T6 구현/무모델 검증. 추가 구현 승인/중요 계약 변경 없는 외부 검토를 반복하지 않는다. 긴 구현 경계에서 같은 checkout의 새 local/xhigh 채팅으로 최소 인계하며 원 채팅은 생성 후 편집을 멈춘다. 현재 모델/미커밋 변경 보존·새 worktree/fork·병렬 agent·Git commit/push/PR0이다.
+- 먼저 AGENT_RULES·이 인계/Next Actions·HARNESS-031·backlog Happy 최신·`docs/happy-comparison-validation.md` T6·UI/UX v3·기술 계획 T7/T8와 실행/저장 계약·현재 status/branch를 읽는다. branch는 `feat/codex-collection-probe`. 전체 MASTER_PLAN 이력을 복제하지 않는다.
+- T6 신규 Runtime4개(`ComparisonLaunchPolicy`/`ComparisonCodexExecution`/`ComparisonClaudeExecution`/`ComparisonProtocolCandidate`)와 `ComparisonProviderTests`를 읽는다. 수정은 T5 `ComparisonEngine`/`ComparisonExecution`/`ComparisonStore`뿐이며 Core/T1~T3·기존 provider/registration/launcher/C·wire/journal/mobile/build/CI를 바꾸지 않았다. 공개 engine init은 새 installed factory지만 **not-proven으로 탐색/prepare/prompt0**이다. synthetic-v1은 XCTest/정확 TaskLocal allowlist 전용이며 UI/저장 기록에서 실행 파일·argv·증거를 받지 않는다.
+- known synthetic Codex thread/turn/final reset·Claude session/assistant/result, exact UTF8 ID·duplicate decoded key·unknown field/event/tool/followup 차단을 구현했다. 사전 선택 근거와 실제 보고는 분리하며 명시값 보고 없음/불일치면 usable0이다. **설치 CLI 사전 attestation API/버전 지원을 가정하지 않았다.** 기존 prepareSynthetic 제한상 자식 cwd에는 fixture 실행 파일이 있어 빈 cwd G-P 증거는 미검증이다. 이 제한을 해결하려고 기존 launcher/C 경계를 넓히지 않는다.
+- store `finalizeEvidence(comparisonID:slot:attemptID:generation:evidence:deriveClaims:)`가 기존 private helper/원자 control로 `protocol.jsonl`·`claims.json`을 저장한다. `ComparisonStoredOutput`에 optional `evidence`(session/turn·enum event·usage·durationMilliseconds)와 `claims: Data?`가 있다. claims는 strict 응답/input/hash와 로컬 citation check에 묶인다. T4/T5 구형 optional reference는 유지한다. raw auth/stderr·임의 transport JSON은 저장하지 않는다. UI는 engine.output/input/state 정본을 재사용하고 파생 정보를 모델 결론/인용 진실성으로 확대하지 않는다.
+- **T7 미구현:** comparison owner/UI/projection·실제 source HEAD/선택 경로 drift observer·전송 미리보기·사람 판단 이력/원문·앱 Quit 합산·`--comparison-read-only`·native fixture. 기본 drift는 아직 unavailable이다. engine API는 preview/start/cancel/decide/queryReceipt/comparisonIDs/input/output/state/recover/retryStorageOnly/prepareToQuit다. 기존 source capture/store helper를 우회 복제하지 말고 필요한 작은 진입점만 테스트부터 추가한다. 창 전환/복원/읽기 전용은 process0, 없던 sidecar는 새 비교 준비 전 생성0이다.
+- 최신 실제 검증은 `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter 'Comparison(Input|Models|Response|Citation|Store|Engine|Provider)Tests'`: **83개 exit0·27.081초**, `/tmp/ploc-comparison-t6-final.log`; 기존 `CodexAdapterTests|ClaudePTYTests|RegisteredProcessTests|RegisteredManifestTests|CommandExecutionPolicyTests`: **30개 exit0·9.587초**, `/tmp/ploc-comparison-t6-regressions.log`. wrapper는 pinned dependency/cache·live opt-in OFF다. 합성 child boot/READY 관측만 허용된 sandbox 밖에서 했으며 전체 Swift/build/native는 T8에서 새로 실행한다.
+- 새 provider14개 method에 process 실패10조건·artifact 저장5 fault가 포함된다. 최초 동시 집중 실행의 새 테스트 대기5초 초과7건은 개별 통과/부하 차이와 기존 serialized 패턴을 대조하고 새 provider suite만 serialized로 바꿔 해소했다. 제품 timeout은 유지했다. 의미 없는 재시도로 숨기지 말고 전체 Swift 때 동시 suite 부하를 관찰한다. 보호 모바일/G6 10개와 기존 Core·T5 테스트/fixture hash 변경0이며 T6 소스8개 hash는 `/tmp/ploc-comparison-t6-hashes.json`이다.
+- 다음은 executing-plans/TDD로 **T7 UI/projection·실제 drift·사람 판단/Quit/read-only native → T8 전체 Swift/build·README/검증 기록/롤백**을 순차 완료한다. 개인 DB/원문·설치 CLI/auth/실제 모델·계정/서비스/OS/비용·배포·모바일/G6·USB·Git 게시를 실행하지 않는다. G-P 미입증 양쪽 prompt 차단·기존 lease/journal/wire/mobile 경계·독립2+사람·평가/병합0·인용일치≠진실/동일위치≠합의를 유지한다.
+
+### 새 채팅 인계 — Happy T6~T8 순차 구현 (2026-10-30)
+
+- 승인된 전체 목표를 유지한다: 사용자 ‘설계결과를 claude에게 검토받은 뒤 구현’→v3 PASS→T0~T5/무모델 검증. 추가 구현 승인이나 중요 계약 변경 없는 외부 검토를 반복하지 않는다. AGENT_RULES의 긴 구현 경계에서 같은 프로젝트 새 local/xhigh 채팅으로 최소 인계한다. 같은 checkout·현재 모델·미커밋 변경 보존, 새 worktree/fork·병렬 agent·commit/push/PR0. 원 채팅은 생성 후 편집을 멈춘다.
+- 먼저 AGENT_RULES·이 Current State/인계·HARNESS-031·backlog Happy 최신·`docs/happy-comparison-validation.md` T5·`docs/happy-comparison-ui-ux-design.md` v3·`docs/happy-comparison-implementation-plan.md` T6~T8/실행·저장 계약·현재 status/branch를 직접 읽는다. branch는 `feat/codex-collection-probe`. 이전 MASTER_PLAN 전체를 복제하지 않는다.
+- 신규 `ComparisonEngine.swift`/`ComparisonExecution.swift`와 대응 `ComparisonEngineTests.swift`/`ComparisonFixture.swift`를 재사용한다. actor public API는 preview/start/cancel/decide/queryReceipt/comparisonIDs/input/output/state/recover/retryStorageOnly/prepareToQuit다. factory/handle·attestation/completion은 Runtime 내부 타입이며 형제 출력/source 경로를 prepare에 전달하지 않는다. 기본 공개 init은 unavailable factory로 설치 CLI 탐색/실행0이다. T6에서 알려진 protocol fixture와 G-P 차단을 연결하되 사전 attestation API를 가정하지 않는다.
+- store에는 optional codexProcess/claudeProcess와 `commitLaunchIntent(record:expectedRevision:slot:process:)`만 추가했다. 기존 helper·control/revision/artifact 원자 저장을 유지한다. **protocol.jsonl/claims.json·usage/시간 metadata 저장 API는 아직 없다.** T6에서 필요한 진입점만 테스트부터 확장하고 private 파일 helper를 우회 복제하지 않는다. T1/Core/기존 provider/launcher/C·기존 schema/wire/mobile는 그대로다.
+- 엔진 source drift observer는 주입 가능하지만 기본은 **unavailable**이며 HEAD/선택 경로 실제 관측은 T7 연결 대상이다. 판단 API는 저장 직전 재관측/await 뒤 revision/hash/closing을 검사하고 확인 없는 채택은 receipt append0이다. 같은 ID/payload receipt 조회·저장만 재시도는 prompt0이다. raw 손상은 모든 새 판단0, resolved UNKNOWN은 보류만, prepare/prompt/collector 대기 또는 이번 owner child/저장 미확인은 Quit=false다. read-only store/engine은 검사했지만 **`--comparison-read-only` 옵션/native 화면은 T7 미구현**이다.
+- 최신 실제 검증: 신규 API 부재/여러 경계 assertion RED→GREEN. `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check test --filter 'Comparison(Input|Models|Response|Citation|Store|Engine)Tests'`: **69개 exit0·9.432초**, `/tmp/ploc-comparison-t5-final.log`. 기존 RegisteredManifest/RuntimeLocalWorkspace/RuntimeConnectionLease/CommandExecutionPolicy는 **15개 exit0·1.472초**, `/tmp/ploc-comparison-t5-regressions.log`. READY/GO 실제 합성2개는 sandbox 안 boot identity 거절을 진단한 뒤 허용된 sandbox 밖에서 통과했다. wrapper는 pinned dependency/cache·live opt-in OFF를 고정한다. 전체 Swift/build/native는 T8에서 새로 실행한다.
+- 보호 모바일/G6 10개 `/tmp/ploc-comparison-protected-hashes.json`·T1 2개 hash 변경0. T4 4개 중 store1개만 의도 변경, input/load-copy와 StoreTests는 그대로다. 이번 새/수정5개 hash는 `/tmp/ploc-comparison-t5-hashes.json`. 기존 모바일/G6 파일·기기/USB 보류를 보존하며 해당 작업은 시험/수정하지 않는다.
+- 다음은 executing-plans/TDD **T6 비교 Codex/Claude adapter·사전 G-P 양쪽 prompt 차단/합성 protocol→T7 UI/projection·실제 source drift·사람 판단/Quit/read-only native→T8 전체 검증/README/문서/롤백**까지 순차 완료다. 설치 CLI의 tool0/자동 지침/envelope/selection 증거는 미입증이다. 개인 DB/원문·실제 CLI/auth/모델·계정/서비스/OS/비용·배포·모바일/G6·Git 게시는 실행하지 않는다. HTML file URL 차단을 우회하지 않는다. committed allowlist·독립2+사람·평가/병합0·인용일치≠진실/동일위치≠합의를 유지한다.
+
+2026-10-30 Happy 최신: **T0~T4 구현·집중 검증 완료, T5~T8 미구현**이다. [실제 검증](../happy-comparison-validation.md)의 Core27+store13=40개와 기존 등록/저장/lease13개가 통과했다. 새 sidecar 원문·receipt·원자 control·저장만 재시도와 기존 bundle의 load/copy를 추가했다. engine/provider/UI·전체 Swift/build/native는 아직 없으며 아래 최소 인계로 계속한다. 이전 T0~T3/T1 현황은 이력이다.
+
+### 새 채팅 인계 — Happy T5~T8 순차 구현 (2026-10-30)
+
+- 승인된 전체 목표는 그대로다: 사용자 ‘설계결과를 claude에게 검토받은 뒤 구현’→Claude v3 PASS→T0~T4 구현/무모델 검증. 추가 구현 승인이나 중요 계약 변경 없는 외부 설계 검토를 반복하지 않는다. AGENT_RULES의 긴 구현 경계에서 같은 프로젝트 새 local/xhigh 채팅으로 최소 인계한다. 새 worktree/fork·병렬 agent·commit/push/PR은 하지 않으며 원 채팅은 생성 후 편집을 멈춘다.
+- 먼저 AGENT_RULES·이 Current State/인계·HARNESS-031·backlog Happy 최신·`docs/happy-comparison-validation.md` T4·`docs/happy-comparison-ui-ux-design.md` v3·`docs/happy-comparison-implementation-plan.md` T5~T8/저장·실행 계약·현재 status/branch를 읽는다. branch는 `feat/codex-collection-probe`. 과거 MASTER_PLAN 전체를 복제하지 않는다.
+- T4 신규 `Sources/PlocRuntime/ComparisonStore.swift`와 `tests/PlocRuntimeTests/ComparisonStoreTests.swift`를 재사용한다. store는 동기 mutex/단일 lifetime writer이며 create/load/commit/appendOutput/finalizeArtifact/output/preparedInput/queryReceipt/retryStorageOnly/close를 제공한다. append/finalize도 revision을 증가시킨다. pending control·이전 control hash·descriptor 기준 원자 교체와 sticky storageBlocked를 유지한다. `ComparisonStoredControl`에 record/두 artifact 참조가 있고 **프로세스 identity·protocol/파생 claims 저장 API는 아직 없다**. T5/T6에서 필요한 진입점만 테스트부터 확장하고 기존 manifest/파일 helper를 우회 복제하지 않는다.
+- Core `PreparedComparisonInput.load(from:)`/`copy(to:)`를 기존 private manifest/helper로 추가했고 원본 삭제 뒤 재검증을 확인했다. 이 때문에 T2 input 소스/테스트2개만 의도적으로 변경했다. T1 모델/응답/parser/인용은 그대로다. 보호 모바일/G6 10개(`/tmp/ploc-comparison-protected-hashes.json`)·T1 2개 hash 변경0, 이번4개 hash `/tmp/ploc-comparison-t4-hashes.json`. 기존 모바일/G6 변경/USB 보류를 보존하며 해당 파일·기기는 시험/수정하지 않는다.
+- 실제 최신 검증: T4 API 부재 compile RED→기본8 GREEN, 경계 assertion RED3개/7 issues→11 GREEN, 새 비교 commandID 중복 RED1개/2 issues→최종 Core27+store13 **40개 exit0·2.841초**(`/tmp/ploc-comparison-t4-final.log`). 기존 RegisteredManifest/RuntimeLocalWorkspace/RuntimeConnectionLease는 허용된 sandbox 밖 무모델 **13개 exit0·1.527초**(`/tmp/ploc-comparison-t4-regressions.log`). scratch `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`가 pinned dependency/cache/live opt-in OFF를 고정한다. boot/서명/중첩 sandbox 합성 suite는 필요한 승인 도구로 sandbox 밖 실행하며 제품/build/CI는 바꾸지 않는다. 전체 Swift/build/native는 T8에서 새로 실행한다.
+- 다음은 executing-plans/TDD **T5 engine/취소/timeout/UNKNOWN/복구 자동효과0·실제 allowlist 합성 child→T6 adapter/G-P 차단→T7 UI/판단/Quit/read-only native→T8 전체 검증/문서**다. 저장된 프로세스 정보는 재시작 kill 권한이 아니다. 설치 CLI의 사전 tool0/지침/envelope/명시 selection 증거는 미입증이므로 양쪽 실제 prompt를 차단한다. 개인 DB/원문·실제 CLI/auth/모델·계정/서비스/OS/비용·배포·모바일/G6·Git 게시는 실행하지 않는다.
+- 계약 유지: committed allowlist·독립2+사람·평가/병합0·별도 sidecar·인용일치≠진실/동일위치≠합의. raw hash 손상 모든 새 판단0, active/미해소UNKNOWN 판단0·부재확인UNKNOWN 보류만, quote mismatch 위치 정렬, 판단 미확인payload잠금/같은ID조회·확정거절뒤새ID·저장직전drift 재관측/확인·이번 owner child/append Quit 실패 차단. 기존 source 배타 lease/journal/wire/mobile/등록 launcher/C를 유지한다. `--comparison-read-only`는 T7 미구현이다. HTML file URL 차단을 우회하지 않는다.
+
+2026-10-30 Happy 최신: **T0~T3 구현·집중 검증 완료, T4~T8 미구현**이다. committed allowlist 입력/private bundle·strict parser·byte 인용/위치 정렬을 추가했다. [실제 검증](../happy-comparison-validation.md)의 집중26개와 기존 수집/lease 회귀23개(sandbox 밖 합성)가 통과했다. store/engine/provider/UI는 아직 없으며 아래 최신 인계로 승인된 전체 구현을 계속한다. 실제 G-P/모델·개인 자료·모바일/G6·OS/비용·Git 보류를 유지한다. 아래 T2~T8 미구현은 이전 인계 이력이다.
+
+### 새 채팅 인계 — Happy T4~T8 순차 구현 (2026-10-30)
+
+- 최신 최소 인계다. 사용자 승인 ‘설계결과를 claude에게 검토받은 뒤 구현’과 v3 Claude PASS를 유지한다. 추가 구현 승인/외부 설계 검토를 반복하지 않는다. 같은 checkout/local·현재 모델·xhigh·미커밋 변경 보존. 새 worktree/fork·병렬 agent·commit/push/PR은 하지 않는다. 원 채팅은 새 채팅 생성 후 편집을 멈춘다.
+- 먼저 AGENT_RULES, 이 Current State/인계, HARNESS-031, backlog Happy 최신, `docs/happy-comparison-validation.md`, `docs/happy-comparison-ui-ux-design.md` v3와 `docs/happy-comparison-implementation-plan.md` T4~T8/저장·실행 계약, 현재 status/branch를 읽는다. branch 관측은 `feat/codex-collection-probe`. 과거 MASTER_PLAN 전체를 복제하지 않는다.
+- 재사용할 실제 Core: T1 `ComparisonModels.swift`(고정2/3 digest/49상태)는 그대로다. T2 `ComparisonInput.swift`(builder/path/limits/line index/PreparedComparisonInput/ComparisonPrompt), T3 `ComparisonResponse.swift`·`ComparisonCitation.swift`(strict parser/check/alignment)와 대응 테스트3개가 새로 있다. `PreparedComparisonInput.readVerifiedInput()`으로 bundle을 재검증한다. 저장 bundle의 public load/copy API는 아직 없으므로 T4에서 필요한 진입점만 테스트부터 추가한다. 내부 manifest/파일 helper를 sidecar에 우회 복제하지 않는다.
+- T2 API 부재 RED→기본9 GREEN, 권한 assertion RED→10 GREEN, 민감 경로/partial clone assertion RED(7 issues)→최종10 GREEN. T3 API 부재 RED→10 GREEN. 최종 T1~T3 집중26개 exit0·1.351초. 기존 Handoff/Scope/ParallelWorktree23개는 sandbox 안 중첩 sandbox1건 실패 뒤 허용된 sandbox 밖 동일 합성 실행에서23개 exit0·4.144초다. 현재 전체 Swift/build/native 완료로 표현하지 않는다. T1 전 baseline416은 과거 결과다.
+- 동일 scratch `/private/tmp/ploc-comparison-check.i5wbssl8/swift-check`와 pinned checkout/cache·live opt-in OFF를 사용한다. 로그 `/tmp/ploc-comparison-t2-{red,boundary-red,policy-red,green,final}.log`, `/tmp/ploc-comparison-t3-{red,green}.log`, `/tmp/ploc-comparison-t2-t3-{final,regressions,regressions-unsandboxed}.log`. boot/서명/중첩 sandbox suite는 제품 설정을 바꾸지 말고 필요한 승인 도구로 sandbox 밖 합성 실행한다.
+- 다음은 executing-plans/TDD **T4 store→T5 engine/실제 allowlist 합성 child→T6 adapter/G-P 차단→T7 UI/판단/Quit/read-only native→T8 전체 Swift/build/문서**까지 완료하는 일이다. 이번 채팅에서 `RuntimeStoragePolicy.swift`를 읽었지만 store/engine/provider/UI는 아직 파일도 없다. 선행 intent/원자 control·sticky storageBlocked·receipt 동일ID/충돌·취소/timeout/UNKNOWN/재시작 자동효과0을 따른다.
+- 설치 CLI의 사전 tool0/자동 지침/envelope/명시 model·effort 근거는 미입증이다. 실제 양쪽 prompt를 차단하고 무모델 fixture/allowlist 합성 process만 구현·시험한다. raw hash손상 모든새판단0·미해소UNKNOWN/활성판단0·부재확인UNKNOWN보류만·quote mismatch 위치정렬·판단미확인payload잠금/같은ID조회·확정거절뒤새ID·drift 재확인·이번 ownerchild/append Quit실패차단을 유지한다. 인용일치≠진실/같은위치≠합의·독립2+사람/평가·병합0이다.
+- 보호10개 `/tmp/ploc-comparison-protected-hashes.json`와 T1 2개 `/tmp/ploc-comparison-t1-hashes.json`은 변경0이다. 이번 신규6개 hash는 인계 직전 `/tmp/ploc-comparison-t2-t3-hashes.json`에 저장한다. 개인 DB/원문·실제 CLI/auth/모델·계정/서비스/OS/비용·배포·모바일/G6/USB는 실행/수정하지 않는다. 기존 lease/journal/wire/provider/등록launcher/C/build/CI/schema는 그대로다. `--comparison-read-only`는 T7에서 구현할 예정이며 아직 없다.
+
+2026-10-30 Happy 최신: [Claude v3 재검토](../happy-comparison-ui-ux-claude-v3-review.md) **PASS·필수7건 해소·착수 차단 없음**을 확인하고 [설계v3](../happy-comparison-ui-ux-design.md)에 비차단 문구를 정리했다. 사용자의 “설계결과를 claude에게 검토받은 뒤 구현” 승인으로 **T0 준비 조사와 T1 모델/digest/순수 상태 구현·집중6개 회귀를 완료했다. T2~T8은 미구현**이며 제품 전체 완료가 아니다. [실제 검증](../happy-comparison-validation.md)·아래 최신 인계로 계속한다. 실제 CLI/모델·개인 자료·모바일/G6·계정/서비스/OS/비용·Git 게시와 G-P 미검증 전송 차단은 유지한다. 아래 v2 대기/제품 미착수는 당시 이력이다.
+
+### 새 채팅 인계 — Happy T2~T8 순차 구현 (2026-10-30)
+
+- 이 절이 최신 최소 인계다. 사용자 승인: 설계→Claude 검토/필수 반영→제품 구현/무모델 합성 검증. 별도 구현 승인을 다시 묻지 않는다. 같은 checkout/local·현재 모델 유지·xhigh. 새 worktree/fork·병렬 agent·commit/push/PR은 하지 않는다. 원 채팅은 새 채팅 생성 후 파일 편집을 멈춘다.
+- 먼저 AGENT_RULES, 이 Current State/인계, decisions HARNESS-031, backlog의 Happy 최신 항목, `docs/happy-comparison-validation.md`, `docs/happy-comparison-ui-ux-design.md`(v3), `docs/happy-comparison-implementation-plan.md` T2~T8과 현재 `git status --short`/branch를 직접 확인한다. MASTER_PLAN 전체 과거 이력을 복제할 필요는 없다. branch 관측은 `feat/codex-collection-probe`다.
+- Claude v2는 한도 갱신 후 정상 종료/NEEDS_CHANGES, 필수7건을 고친 v3는 **PASS·구현 착수 차단 없음**이다. `docs/happy-comparison-ui-ux-claude-v2-review.md`/`...-v3-review.md`에 원문과 실제 범위를 보존했다. v3 Bridge `67f6592e-c9f7-4414-b0e0-4499d4becd6c` completed·기본모델 `claude-opus-5-5`/xhigh1turn·도구0/MCP0·exit0/is_error=false·223.564초. 설계 검토가 제품 G-P 통과는 아니다. 중요 계약 변경이 없으면 추가 외부 검토를 반복하지 않고 구현한다.
+- T1 신규 `Sources/PlocCore/ComparisonModels.swift`, `tests/PlocCoreTests/ComparisonModelsTests.swift`를 직접 읽고 재사용한다. 고정2개 record/spec/attempt/decision/receipt, 3종 framing digest, 정확 UTF-8 선택 대조, 49조합/판단 권한·손상/UNKNOWN 우선 집계를 구현했다. 신규 API 부재 compile RED→5개 GREEN, 빈 명시 모델 assertion RED→최종6개 GREEN을 실제 확인했다. 아직 input builder/parser/store/engine/provider/UI 파일은 없다. T2부터 executing-plans/TDD로 순차 진행하며 테스트를 추가할 때 기존 T1을 불필요하게 다시 만들지 않는다.
+- 기존 전체 Swift baseline416개 집계 통과/실제CLI2 skip은 **T1 전** 결과다. sandbox 안 baseline180 issues는 boot identity/중첩 sandbox 제한을 관측했고, 허용된 sandbox 밖 동일 합성 실행은 exit0·205.098초였다. T1 집중6개는 sandbox 안에서도 통과했다. 최종 전체 Swift/build/native는 T8에서 새로 실행한다.
+- 검증 scratch `/private/tmp/ploc-comparison-check.i5wbssl8`의 `swift-check` wrapper가 기존 dependency checkout/workspace-state·모듈/SwiftPM cache·명시 scratch/live opt-in OFF를 고정한다. 예: `<scratch>/swift-check test --filter ComparisonInputTests`. 수명/서명/boot identity가 필요한 합성 suite는 허용된 sandbox 밖 실행이 필요했다. 임시 로그 `/tmp/ploc-comparison-baseline-unsandboxed.log`, `/tmp/ploc-comparison-t1-{red,boundary-red,green}.log`. 제품/build/CI 설정은 바꾸지 않았다.
+- 기존 모바일/G6 변경·USB 보류를 보존하며 관련 파일은 수정/기기 시험하지 않는다. 보호한10개 파일 hash는 `/tmp/ploc-comparison-protected-hashes.json`이며 변경0을 확인했다. 개인 DB/원문·실제 설치 CLI/auth/모델 비교·계정/서비스/OS/비용·배포/Git 게시는 실행하지 않는다. 합성 Git fixture 안의 commit과 실제 checkout commit을 구분한다.
+- 원 계약: committed allowlist·후보 tool0·독립2+사람·평가/병합0·별도 sidecar·인용일치≠진실/같은위치≠합의·요청 model/effort 보존. 기존 source 배타 lease/journal/wire/mobile/등록 launcher를 완화하지 않는다. G-P 사전 tool/자동 지침/envelope/유효 선택 증거가 없으므로 **실제 양쪽 prompt 전송 차단**. provider 구현은 무모델 fixture/허용된 합성 process만 검증하고 설치 CLI 지원을 주장하지 않는다.
+- v3 구현 세부: 후보별 독립scroll/위치모드 그룹행 단일scroll, active/미해소 UNKNOWN 판단0·부재 후 UNKNOWN 보류만, quote mismatch도 위치 유효하면 정렬/주의 표시, raw hash 손상은 해당 비교 모든 새 판단0, 판단 미확인payload잠금/같은ID조회·확정거절뒤새ID, 저장직전drift확인, 이번 owner child/append의 Quit 실패 차단. `--comparison-read-only` 합성 native는 T7에서 구현해야 하며 현재 존재하는 옵션이 아니다. HTML file URL 차단은 우회하지 않고 정적 시안/native를 구분한다.
+
+### 새 채팅 인계 — Happy 설계 재검토 후 구현 (2026-10-30)
+
+- 사용자 승인: 조사·설계→Claude 검토→지적 자체 확인/필수 반영→차단/중요 계약 변경 시 재검토→제품 구현/합성 검증. 구현 허가를 다시 묻지 않는다. 현재 모델 유지·xhigh·같은 checkout/local이며 전체 대화 fork·새 worktree·병렬 agent·commit/push/PR은 하지 않는다. 원 채팅은 새 채팅 생성 후 파일 편집을 멈춘다.
+- 먼저 AGENT_RULES·현재 context3파일·`docs/happy-comparison-ui-ux-design.md`·`docs/happy-comparison-validation.md`·새 Claude 원문·`docs/happy-comparison-implementation-plan.md`를 읽고 `git status --short`/현재 branch를 직접 확인한다. branch 관측은 `feat/codex-collection-probe`다. 기존 모바일/G6 변경과 물리 USB 시험 보류는 그대로 보존하며 관련 파일을 수정/기기 시험하지 않는다.
+- 설계 권고: 비교 전용 영역·독립 후보2열/좁은 창 후보 전환·공유 근거 drawer·사람 판단 sheet·상태49조합. 기존 min1100×740 유지, 대표1320×860/미리보기/좁은 UNKNOWN 합성 SVG/PNG와 HTML은 `docs/design/happy-comparison-*`. HTML file URL은 보안 정책으로 차단돼 렌더링 미검증이며 서버/다른 브라우저로 우회하지 않는다. 정적 PNG는 실제 시각 확인했다. 현재 제품은 구현하지 않았다.
+- 1차 Bridge `42971597-331f-4118-8747-c6a2011f886d` completed·NEEDS_CHANGES·기본 Claude `claude-opus-5-5`/xhigh1turn/도구0/exit0. v2에서 지적별 반영과 비채택 이유를 검증 기록에 남겼다. **UNKNOWN 부재 뒤에도 보류만, quote mismatch 위치 정렬 허용, Quit 실패 시 차단**은 원 기술 계약이라 Claude 권고로 바꾸지 않았다. 후보 tool0/평가·병합0/committed allowlist/별도 sidecar/model-effort 보존/G-P실행 차단 유지.
+- v2 재검토 Bridge `09b33d0a-624d-4aae-855e-d59f0d211b54`, store `/tmp/ploc-happy-ui-review-store`, claimed. 새 v2전체3부분+반영/최소계약31871자·절단0/instructions0/개인·소스 첨부0. 첫 시도는 **session limit · resets 2:40am Asia/Seoul**, exit1/is_error true·모델사용0였다. success subtype만 보고 통과로 세지 않는다. 2026-10-30 02:40 KST 이후 같은 payload로 재시도하고 다른 모델/API/계정/초과과금으로 대체하지 않는다. 대기 중에는 계획/코드 조사만 진행하고 제품 구현은 재검토 정리 뒤 시작한다.
+- 임시 승인 패킷 `/tmp/ploc-happy-ui-review-v2/`, prompt `/tmp/ploc-happy-ui-review-v2-prompt.txt`, 실행 wrapper `/tmp/ploc-happy-ui-claude-v2-review.py`를 직접 확인한다. wrapper는 기존 구독·기본 모델/xhigh1turn·safe/restricted·도구/MCP/hooks/세션저장OFF다. 외부 검토는 `cross-review` 스킬을 따르고 새 공유 가능한 설계/시안/최소계약만 보낸다. 성공 뒤 원문 별도 보존·Bridge complete·자체 대조/필수 반영·필요 재검토를 한다. tool0 검토 실행은 제품 G-P 통과가 아니다.
+- 그 다음 기술 계획 T0~T8을 `executing-plans`로 **순차 구현**한다(새 설계 창/상태 명세 반영). 개인 DB·원문·원 checkout 쓰기/lease 완화/기존 journal·wire·mobile·build/CI/schema를 바꾸지 않는다. 실제 CLI의 G-P를 입증하지 못하면 provider 활성화는 차단하고 무모델 fake/합성 process 경로를 구현·검증한다. 실제 CLI/auth/모델 비교·개인 프로젝트는 이번 구현 승인에 포함되지 않는다.
+- 구현은 모델/digest·입력 Git객체·strict parser/인용·sidecar/receipt·engine 취소/복구·G-P 차단·SwiftUI/판단/Quit 순으로 회귀 RED→GREEN 후 전체Swift/build·합성 native를 확인한다. 기존 source 모델을 단순2회 호출하거나 fake 결과를 실제 모델로 표시하지 않는다. 문서/설계 검증과 제품/사용성 검증을 분리한다.
+- 최종 인계 검사는 검증 기록의 최신 항목을 따른다. 이 세션의 작업은 새 설계/시각 자료/새 Claude원문/검증 기록/Happy context만이며 기존 Happy 원문3개·기술 계획 hash는 유지했다. 다른 세션의 모바일/관련 맥락 변경도 되돌리지 않았다.
+
+### 새 채팅 인계 — Happy UI/UX 조사·상세 설계 (2026-10-30)
+
+- 최신 사용자 요청: “좋아. 이런 관련 기능을 제공하는 서비스들의 ui/ux들을 조사하고, 실제로 화면 구성을 어떻게 할건지, 우리 서비스에서는 어떻게 구성하는것이 가장 편리할지를 상세하게 정리 및 설계해줘.” 승인된 일은 조사·설계이며 제품 소스 구현/실제 모델 비교/모바일 작업/Git 게시 승인은 아니다.
+- 먼저 AGENT_RULES, 이 절, HARNESS-031, backlog, `docs/happy-comparison-implementation-plan.md`와 Happy 검토3문서, 현재 `git status --short`를 읽는다. 기존 미커밋 변경과 REMOTE-032의 별도 승인 대기 정체 조사를 보존한다. 전체 이력 fork·새 worktree·병렬 agent·외부 AI 메시지를 시작하지 않는다.
+- 현재 Ploc의 `PlocDesktopApp.swift`, `TaskWorkspaceView.swift`, `ParallelWorkspaceView.swift`, `RunOutputView.swift`, `ReviewView.swift` 등에서 탐색/상태/원문/판단의 실제 패턴을 확인한다. 개인 DB/원문을 열거나 앱의 실제 모델을 실행해 UI를 확인하지 않는다.
+- 공식/공개 화면을 근거로 Happy, 독립 다중 agent 작업, 모델 나란히 비교, 코드 근거 review 등 가까운 서비스의 핵심 동선을 조사한다. 실제 본 화면·공식 설명·추론·로그인/권한으로 미확인을 구분하고 링크/확인 날짜를 남긴다. 계정 생성/로그인/요금/외부 전송은 하지 않는다. 브랜드 나열보다 입력 범위 확인→진행 관찰→의견/원문/근거 비교→사람 판단·복구 패턴을 비교한다.
+- `docs/happy-comparison-ui-ux-design.md`에 근거 표/대안2~3/권고 이유, 정보구조·진입 위치·화면별 wireframe/크기와 구역·버튼/문구·상태/오류/취소/UNKNOWN·입력 미리보기/원문/인용/사람 판단·키보드/접근성·좁은 창·기존 화면 관계·수용 기준을 상세히 작성한다. 가능한 경우 합성 데이터의 검토용 시각 자료도 제공하되 제품 구현/실행 가능한 provider 연동으로 표현하지 않는다.
+- 기본 경계는 commit allowlist·독립 후보2+사람·추가 평가/의미 병합0·별도 sidecar·인용 일치≠주장 진실·같은 위치≠합의다. 모델/effort 선택 보존, G-P 미검증/실제 실행 차단을 UI에서 숨기지 않는다. 자동 수정/원 세션 연결·모바일·경험 자동 승격·범용 DSL은 추가하지 않는다. 사용자에게 실제 구현 승인까지 받았다고 쓰지 않는다.
+- 합리적 기본값으로 설계를 완성하고 선호/열린 질문을 구분한다. 연구 결과가 기술 계획과 충돌하면 조용히 계약을 바꾸지 말고 영향/대안을 설명한다. 제품·모바일/G6·기존 개인 기록·build/CI/schema는 수정하지 않는다. 새 설계/검토용 시각 자료와 필요한 Happy 맥락만 최소 수정한다.
+- 이 인계 준비에서는 현재 status와 기존 계획을 다시 읽었을 뿐 경쟁 서비스 조사/새 화면 설계/제품 테스트를 수행하지 않았다. 이전 계획의 링크/ctx 통과 결과를 새 조사나 새 UI의 검증으로 재사용하지 않는다.
+- 인계 준비의 실제 검사: 문서7개·로컬 링크303개·Markdown anchor55개 누락/불일치0·줄끝 공백0, `git diff --check`·`bash -n scripts/ctx.sh`·`bash scripts/ctx.sh status` exit0. 기존 Happy 원문3개 hash는 그대로다. 별도 모바일 세션의 계측/driver 후속 갱신을 관찰했으며 수정/되돌림 없이 보존했다.
+
+2026-10-30 승인 대기 조사 후속: **사용자가 USB 시험을 보류했다. 연결 대기는 종료했으며 명시 재개 전 물리 시험을 실행하지 않는다. 최초 native 정체는 미재현·원인 미확정이며 제품 동작은 수정하지 않았다.** [조사·검증·남은 실기](../m7-mobile-workspace-g6-validation.md#승인-대기-정체-조사--2026-10-30-후속)·[REMOTE-032](decisions.md#remote-032-승인-대기-정체의-새-세션-조사수정)를 따른다. Android 대기/취소/스캔·전경 수명과 Mac 등록/권한/router를 추적했다. 같은 authority/서명 키에서 pending→등록 승인 직후 권한0에서도 approved→권한 추가/제거 뒤 approved→회수 뒤 거절의 통합 시험을 통과했다. 새 JVM 취소/거절 시험과 실제 ViewModel 물리5조건 계측/runner를 추가했다. JVM62+22·Mac 관련Swift9/PairingCore34·TLS loopback/driver5·APK/lint를 확인했다. USB는 사용자 재연결 후1대/동일LAN을 확인했으나 곧 다시0대였고90초 확인도0대여서 **새 물리 계측은 미실행**이다. 최초 endpoint/전체 지문·수명/취소/버튼 타이밍과 이전 실패의 phone 시험 파일 정리가 남는다. 기존 모바일/별도 Happy 변경과 모델/개인 프로젝트/OS/Git 보류를 유지한다.
+
+2026-10-30 Happy 후속: [상세 구현 계획](../happy-comparison-implementation-plan.md)을 작성했다. 커밋 객체 기반 allowlist 묶음·후보 tool0·별도 비교 sidecar·사람 판단으로 끝내는 T0~T8 순차 계획이다. 기존 lease/journal/연결 workspace는 유지한다. **설치 CLI의 tool0·자동 지침·effective 설정 증거(G-P)는 미통과이며 제품 구현/실제 비교 승인은 없다.** 아래 인계와 별도 G6 기록은 이전/독립 작업의 맥락으로 보존한다.
+
+2026-10-30 별도 요청: **Happy 벤치마킹 제안의 Claude 검토·의견 취합을 마쳤고, 새 local/xhigh 채팅에서 상세 구현 계획만 작성한다.** [취합·로컬 근거·인계 정본](../happy-harness-review.md)·[원 제안](../happy-harness-proposal.md)·[Claude 원문](../happy-harness-claude-review.md)·[HARNESS-031](decisions.md#harness-031-happy-제안의-claude-검토와-비교-기능-계획-인계)을 따른다. Claude 실제1turn/도구0/exit0/completed·판정 NEEDS_SCOPE_CHANGE(경미, 계획 진행 가능)다. 기본 권고를 **후보2+사람 비교, 자동 평가자는 후속**으로 축소했다. 같은 checkout의 review도 배타 lease를 잡고 기존 fingerprint가 불변 snapshot이 아님을 Codex가 정적으로 확인했다. 새 계획은 snapshot/권한 gate→state·저장/복구→작은 task·합성 검증을 구체화한다. 제품 구현·실제 모델 비교 실험·기기 시험·Git 게시 승인은 아니다. 아래 모바일 G6는 별도 진행 중 작업이며 이 요청으로 완료/취소하거나 수정하지 않는다.
+
+### 새 채팅 인계 — Happy 비교 검토 상세 계획 (2026-10-30)
+
+- 먼저 AGENT_RULES와 현재 MASTER_PLAN/decisions/backlog, `docs/happy-harness-review.md`를 읽고 현재 `git status --short`를 직접 확인한다. 전체 대화 fork·새 worktree·병렬 agent 없이 같은 checkout/local·현재 모델 유지·thinking xhigh로 시작한다.
+- 산출물은 `docs/happy-comparison-implementation-plan.md`의 실행 가능한 **상세 계획만**이다. 원 제안·Claude 원문·기존 M5/런타임/읽기 전용 provider 코드를 대조한다. 파일/함수·의존 순서·state/API·실패/취소/UNKNOWN·fixture/명령·수용 기준·롤백을 쓴다.
+- 계획 기본 범위는 데스크톱의 동일 질문·후보2(Codex/Claude 각1) 독립 읽기 전용 검토·원문/주장/인용 위치 비교·사람 선택 기록이다. 자동 평가/의미 병합/수정 실행 연결·모바일/경험 자동 승격·범용 프리셋/DSL은 후속이다. 모델/effort는 사용자 선택을 보존하며 임의 변경하지 않는다.
+- 첫 결정 gate: 불변 입력 구체화(A clean committed 격리 공간 vs B allowlist 파일 묶음), dirty 입력·민감 파일·크기·외부 변경·지침 처리, 후보의 실제 읽기/검색/명령 권한. 기존 배타 lease 완화·live checkout+hash만으로 일관성 보장·무근거 provider 동등성을 기정사실로 하지 않는다.
+- Claude는 승인된 직전 제안/공개 링크만 검토했다. 내부 문서 첨부는 자동 승인 검토에서 거부되어 전송하지 않았다. 내부 코드 감사 의견으로 표현하지 않는다. 인용 일치와 주장 사실, 모델 추천과 사람 채택, CLI 종료와 목표 완료를 분리한다.
+- 다른 세션이 수정 중인 `mobile/` 실기/harness/driver·관련 문서·기존 변경을 보존하고 해당 파일은 읽기 외 수정하지 않는다. 원 세션은 새 채팅 생성 뒤 문서/제품 수정을 멈춘다. 실제 실행 검증은 별도 승인 대상으로 계획에만 표시한다.
+- 실제 검증: Claude 검토 결과·로컬 코드 정적 대조, 문서6개/로컬 링크268개 누락0·줄끝 공백0, `git diff --check`·`bash -n scripts/ctx.sh`·`bash scripts/ctx.sh status` 통과를 확인했다. Swift/앱/제품 Python 테스트는 이번 문서 작업에서 실행하지 않았다.
+
+### 별도 모바일 작업의 기존 기록
+
+2026-10-30 **checkpoint `6007894` 이후 물리 Android G6의 합성 LAN 계측 2개와 native 카메라 연결·조회·회수·재시작 OFF·Quit를 확인했다.** [실제 결과/실패/남은 확인](../m7-mobile-workspace-g6-validation.md). SM-S908N/API36·같은 실제 LAN에서 Keystore 신원·기기 등록/공유 분리·조회/응답/중단 권한·새 Android 프로세스의 receipt 조회만 복구·호스트 재시작 listener/공유OFF·회수·효과1/모델0을 확인했다. 기존 저장 연결/pending hash를 보존했으며 emulator-only 방어는 유지했다. 실제 카메라 첫 시도의 승인 대기 정체는 새 QR 재스캔으로 복구됐지만 원인은 미확정이다. native 정상 종료2회·기기/ACL0·시험 프로세스/키 정리를 확인했다. **G6 전체·실제 CLI/모델·개인 프로젝트 완료가 아니다.** 이번 검증 코드/문서는 추가 commit하지 않았다. 아래 ‘커밋 예정/폰 G6 미실행’은 이전 시점의 이력이다.
 
 2026-10-30 후속 요청: **현재까지 작업을 로컬 커밋하고, 연결한 휴대폰에서 필요한 G6 검증을 지금 수행**한다. ADB에서 연결된 Android 물리 기기1대가 `device` 상태임을 확인했다(모델 SM_S908N, serial은 공유 문서에 남기지 않음). 기존 폰 검증 보류는 이번 요청 범위에서 해제됐다. Ploc 앱의 QR·기기 지문/승인·Keystore 서명·기기별 read/respond/interrupt·동일 LAN·단절/재생성 후 receipt 조회·호스트 재시작/OFF·회수를 합성 작업으로 검증한다. 실제 설치 CLI/모델·개인 프로젝트·외부 서비스/OS 보안/계정·배포/push/PR은 여전히 실행하지 않는다. 폰의 Ploc 앱 밖 개인 화면/카메라 원영상은 수집하지 않고 관련 없는 앱 데이터·설정을 바꾸지 않는다.
 
@@ -213,6 +802,8 @@ D1b의 네이티브 화면 확인은 Mac 잠금으로 보류 중이다.
 
 ## Active Tasks
 
+현재 작업은 위 2026-11-01 정본과 아래 현재 우선순위를 따른다. 이 절은 이전 구현 당시의 상세 이력이다.
+
 ### M7 앱 내부 엔진 — 2026-10-25
 
 A1/A2와 [A3 단일 작업 합성 UI](../m7-a3-workspace-validation.md)를 구현/검증했다. 개인 저장소/일반 앱 모드는 유지한다. 다음은 병렬 group/lane/integration 정본·multi-store import/rollback·고수준 wire/XPC·출력 purge/총 예산이며 아래 최신 인계를 따른다.
@@ -343,6 +934,57 @@ A1/A2와 [A3 단일 작업 합성 UI](../m7-a3-workspace-validation.md)를 구�
 - [ ] M7-R1 G0.5 통과: ad-hoc 재등록의 Launch Constraint Violation, 수정된 drain ACK, rg 탐색 정책을 해소한 뒤 재판정.
 
 ## Next Actions
+
+### 현재 우선순위 (2026-11-26)
+
+1. [파일 작업 관측](../m7-a3-output-validation.md#2026-11-26-sqlite-파일-작업과-관측-비용-분리)의 보호 검사 69.566ms 내부를 정체성 검사·메타데이터·백업 제외 확인으로 나누고 대기 표본과 연결한다. 작은 대조가 먼저이며, 특정 호출의 원인이 확인되기 전 제품 최적화·기준 완화는 하지 않는다.
+2. 기존 승인 p99 250ms 초과는 미해결로 유지한다. 이번 553 통과/2 건너뜀 두 계측 실행과 복원 후 관련 62 통과는 원인 해결 증거가 아니다. 자료는 Git 제외 `.build/diagnostics/p99-20261126`에 보존했다.
+3. 실제 CLI 권한·모델 실행, 서비스·사용자 검증은 기존 조건을 따른다. Android 실기는 계속 제외한다.
+
+### 이전 우선순위 (2026-11-14)
+
+1. 간헐 실패가 다시 발생하면 PTY 입력·출력의 마지막 진전과 자식 실행 상한을 구분한다. ctime이 재발하면 먼저 초기 백업 제외 상태와 실제 쓰기 시점을 확인한다. 시작 명령의 XPC 기한 초과가 재발하면 원래 ID의 접수와 응답 경계를 기록한다.
+2. 승인 p99 재초과의 요청·actor·저장 경계는 확인했다. 새 초과에서 같은 승인과 직전 출력의 off-CPU 원인을 직접 연결하는 관측이 남았다. 제품 설정과 기준은 현행을 사용한다.
+3. 설치 CLI 실효 권한, 서비스 실기, 사람의 사용성 검증은 기존 조건을 따른다. Android 실기는 제외한다.
+
+### 이전 우선순위 (2026-11-05)
+
+1. 전체 동시 실패는 각 시험의 최초 실패 경계로 좁힌다. XPC 명령은 원래 ID의 접수 여부, PTY는 실제 쓰기·종료 통보, FD는 시험이 소유한 자식/descriptor와 같은 프로세스에서 수행 중인 다른 시험의 FD를 구별한다. 결과는 위 최신 검증 기록을 따른다.
+2. 승인 지연의 시작 표식 유실은 이번 전체 대조에서 해소했다. 250ms를 다시 넘는 표본이 생기면 검증한 수집기로 같은 승인의 runtime 대기·저장 본문을 확인한다. 기준과 저장 내구성은 유지한다.
+3. 설치 CLI 실효 권한 증명, 서명 인증서가 필요한 서비스 실기, 사람의 사용성 검증은 각각 독립 조건을 갖는다. 사용자가 제외한 Android 실기는 재개하지 않는다.
+
+### 이전 우선순위 (2026-11-02)
+
+1. 맨 위 p99 후속·QUALITY-041을 따른다. 단독 관측에서 runtime enqueue/dequeue와 fast path를 구분했지만 기본 동시 수집은 load 종료 뒤 시작됐다. 다음은 실제 `swiftpm-testing-helper`의 전체 시험 시작 전에 trace 준비를 확인하는 경계부터 검증한다. load 하나만 지연시켜 원래 동시 부하 재현으로 부르지 않는다. 과거 250.149292ms·진입 공백은 미해결이며 제품·시험 영구 변경은 없다. 최신 무계측 관련 64 PASS·3.381초, 동기 removexattr 시험·기존 미커밋을 보존하고 준비 없는 전체 시험/동일 timer 반복으로 닫지 않는다.
+2. p99 250.149292ms 초과는 미해결로 유지한다. 동기 removexattr로 수정한 백업 제외 시험과 별도 ctime·부분stdin/FD/병렬projection·비교 provider 상태 대기의 원인을 합치지 않는다. p99 후보 시각 조사는 직전 정본을 보존하며 무가설 전체PASS/고정8journal 반복·기준/timeout 완화·추측 최적화는 하지 않는다.
+3. 기존 handoff·XPC 긴 execute·async 비교 fixture·Happy/모바일·DB identity·Claude·burst 수정과 저장 선행/receipt·소유 자식/FD 방어를 보존한다. 새로운 관측을 이전 handoff/XPC와 근거 없이 동일 원인으로 합치지 않는다. 이전 전체 순차 통과도 최신 기본 동시 실패를 대신하지 않는다.
+4. 실제 CLI와 USB 검증은 기존 보류를 명시 해제한 뒤 진행한다. 개인 자료·계정/OS/서비스/비용·Git 게시 경계를 유지한다.
+
+아래 항목은 이전 제안/인계 이력이다. 현재 우선순위와 승인·보류 조건을 먼저 따른다.
+
+### Happy 비교 — 무모델 완료, 설치 CLI gate 별도 보류 (2026-10-30)
+
+- [최종 검증](../happy-comparison-validation.md)의 T0~T8 구현·전체 순차 Swift·build·합성 native·문서/롤백 검사를 마쳤다. 기본 동시 실행의 지연/수명/저장 기대 실패는 후속 병렬 안정성 이슈이며 현재 통과로 쓰지 않는다. 구현 승인을 다시 요구하거나 외부 검토를 반복하지 않는다.
+- 사용자가 별도 요청할 때만 설치 CLI의 tool0·자동 지침/managed hooks·명시 선택·빈 실행 위치/envelope 근거를 확인한다. 실제 자료 전송/비용은 그 뒤 범위를 정해 승인받는다. 개인/모바일/G6·USB·계정/OS/서비스/Git 보류는 유지한다.
+
+### 승인 대기 정체 — 새 세션의 다음 실제 작업 (2026-10-30)
+
+- 호출 흐름 조사와 합성 시험 결과는 [G6 후속](../m7-mobile-workspace-g6-validation.md#승인-대기-정체-조사--2026-10-30-후속)에 기록했다. 원인 미확정·제품 수정0이며, 새 JVM2개와 coordinator1개는 현재 동작의 확인 시험이다. 과거 정체를 재현한 RED→수정→GREEN으로 표현하지 않는다.
+- 사용자가 USB 시험 보류를 명시 해제한 뒤 지정 폰을 안정적으로 연결하고 `verify-physical-workspace.py --approval-scenario`의 foreground/scan-result-before-start/background/permissions-after/cancel을 실제 실행한다. 실제 ViewModel/TLS/Keystore를 쓰되 Activity/카메라 수명 콜백은 시험이 호출한다. native 최초 조건은 별도로 확인한다. 이번 APK/lint 통과를 물리5개 통과로 세지 않는다. 보류 요청 때 연결 대기를 중단했고 새 물리 시험/호스트는 시작하지 않았다.
+- 이전 실패의 알려진 phone 전용 UUID 디렉터리1개는 내부 확인/정리 전에 USB가 분리됐다. 지정 시험 경로만 확인하며 production pending/저장 연결/Keystore를 지우지 않는다. 추가 재연결 응답 뒤에도 ADB0대/macOS Samsung USB 장치0개이며 로컬 ADB listener는 정상이다. 데이터 케이블/Mac 직결 확인을 요청했으며 설정/서버/앱 초기화는 하지 않았다.
+- 원래 사실은 ‘phone 승인 대기 ↔ Mac 등록/권한 표시, 지문 앞부분 일치, 취소+새 QR 뒤 복구’다. 동일 endpoint/전체 지문/조작 주체/수명 타이밍은 미확정이다. 비밀값 없는 단계/outcome/취소·승인·권한 순서를 확보하고 재현된 원인에만 최소 수정한다. 자동 승인/재전송/deadline 연장/권한 완화·실제 모델/개인 프로젝트/다른 G6/OS/Git는 진행하지 않는다. 별도 Happy 문서/코드를 보존한다.
+
+### Happy 비교 기능 — 별도 새 채팅의 상세 계획 (2026-10-30)
+
+- [상세 계획](../happy-comparison-implementation-plan.md)의 기본 결정/가정/열린 gate를 검토한 뒤 별도 구현 요청이 있을 때만 T0부터 진행한다. committed allowlist·tool0·별도 sidecar가 기본이며 현재 G-P는 미검증이다. 제품/모바일/기기·실제 비교·Git는 이번 요청에서 실행하지 않는다.
+- 이번 계획 문서의 실제 문서/ctx 검증과 미실행 제품 검증은 상세 계획 §13에 기록한다. 기존 Claude 검토 결과는 [취합 기록](../happy-harness-review.md)의 과거 결과다. 아래 G6 진행 기록과 기존 변경을 보존한다.
+
+### 물리 Android G6 자동 계측 이후 — 2026-10-30
+
+- [실기 기록](../m7-mobile-workspace-g6-validation.md)을 따른다. 자동 계측2·PairingCore34·기존 TLS loopback·Python driver4·host 방어3조건이 통과했다. 새 runner는 `verify-physical-workspace.py`, 계측은 `PhysicalDeviceWorkspaceTest`이며 개인 연결/pending·Keystore를 초기화하지 않는다.
+- native 시험 앱은 `/private/tmp/ploc-connected.AMx8JQ/native/storage`의 새 빈 공간을 사용했고 실제 CLI0이다. 사용자 카메라 스캔·새 QR 재시도 뒤 목록 이동·Mac 최종 조회·native 회수 뒤 phone 입력 차단·재시작OFF·정상 Quit2회를 확인했다. 최종 기기/ACL0·프로세스/시험키 정리를 마쳤다. 첫 승인 대기 정체는 원인미확정, 마지막 창 숨김/재표시는 UI 도구로 확정하지 못했다.
+- 자동 시험 뒤 USB 연결이 없어 첫 실패 실행의 phone 전용 `ploc-g6-<UUID>` 메타데이터 잔존 여부/정리는 확인하지 못했다. 성공 실행의 시험 파일은 정리했다. 추후 연결 시 지정 시험 prefix만 확인하며 production pending/저장 연결·Keystore는 지우지 않는다.
+- 실제 모델/개인 프로젝트·카메라 초점10+10/권한 거부·TalkBack·macOS14/서비스/배포는 미수행이다. 자동/수동/관찰되지 않은 항목을 합쳐 G6 전체 성공으로 바꾸지 않는다. 다른 작업이 생성한 `docs/happy-harness-proposal.md`는 수정하지 않는다. 추가 commit/push/PR은 요청받지 않았다.
 
 ### 연결된 물리 Android G6 인계 — 2026-10-30
 

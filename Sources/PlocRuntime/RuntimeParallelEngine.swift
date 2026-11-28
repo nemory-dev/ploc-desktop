@@ -30,6 +30,15 @@ public actor RuntimeParallelEngine {
     private var validation: Task<[ParallelWorktreeGroup], Error>?
     private var busy = false
     private var closing = false
+    private var commandPending = false
+
+    /// Covers durable admission, queued execution and receipt settlement, including
+    /// the intervals in which no manager method has acquired `busy` yet.
+    func reserveCommand() throws {
+        guard !closing, !commandPending else { throw RuntimeFailure.workspaceBusy }
+        commandPending = true
+    }
+    func releaseCommand() { commandPending = false }
 
     public init(syntheticRoot: URL, syntheticDirectory: URL, legacyDirectory: URL, lockDirectory: URL,
                 executionFactory: @escaping RuntimeParallelExecutionFactory) async throws {
@@ -242,7 +251,7 @@ public actor RuntimeParallelEngine {
     public func shutdown() async -> Bool {
         closing = true
         await host.stopAllWorkspaceExecutions()
-        var safe = !busy && validation == nil
+        var safe = !busy && validation == nil && !commandPending
         for engine in lanes.values { if !(await engine.shutdown()) { safe = false } }
         if safe { await host.shutdown(); leases.values.forEach { $0.release() }; leases = [:] }
         return safe
