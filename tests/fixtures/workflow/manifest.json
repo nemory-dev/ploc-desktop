@@ -1,0 +1,9 @@
+{
+  "fixtureVersion": 1,
+  "synthetic": true,
+  "files": {
+    "claude-review-cases.json": "47af2df4da35fd4c620482c70e47691e0d85354fedeefd08a0ec7967d4c8137e",
+    "codex-token-usage-0.163.0.schema.json": "aba4f6c7e4a19b2b842c08ee793b57000c07dafd57b922ad0d8e7c76609108c2",
+    "codex-usage-cases.json": "e06f011158ce54814a2dc03c2d8e92d3ea4ac9654d5866f904731f159f586af2"
+  }
+}

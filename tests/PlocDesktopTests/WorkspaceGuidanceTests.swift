@@ -233,7 +233,15 @@ import Testing
         }
     }
     model.goal = "synthetic"; model.workspacePath = project.path
-    await model.startNewTask()
+    // Reach the storage failure with a valid executable. Nothing can launch before persistence.
+    let cli = root.appendingPathComponent("codex")
+    try Data(handoffCodex.utf8).write(to: cli)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+    await withFixtureExecutables([cli]) {
+        model.cliPaths[.codex] = cli.path
+        await model.startNewTask()
+    }
+    #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("codex.calls").path))
     #expect(model.storageIssue == .write)
     #expect(model.errorMessage != nil)
     #expect(model.codex == nil && model.terminal == nil)

@@ -1,0 +1,280 @@
+{
+  "fixtureVersion": 1,
+  "synthetic": true,
+  "shapeSource": "codex-cli 0.163.0 generated v2/ThreadTokenUsageUpdatedNotification.json",
+  "semanticStatus": "synthetic oracle; live cumulative/final boundary and cache semantics unverified",
+  "cases": [
+    {
+      "id": "cumulative_duplicate",
+      "input": [
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "last": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        },
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "last": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        },
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 150,
+                "cachedInputTokens": 60,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 30,
+                "reasoningOutputTokens": 8,
+                "totalTokens": 180
+              },
+              "last": {
+                "inputTokens": 50,
+                "cachedInputTokens": 20,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 10,
+                "reasoningOutputTokens": 3,
+                "totalTokens": 60
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        }
+      ],
+      "boundaryEvidence": "synthetic known zero start and complete end",
+      "expected": {
+        "inputTokens": 150,
+        "outputTokens": 30,
+        "cachedInputTokens": 60,
+        "reasoningOutputTokens": 8,
+        "coverage": "synthetic_complete"
+      }
+    },
+    {
+      "id": "counter_reset",
+      "input": [
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 150,
+                "cachedInputTokens": 60,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 30,
+                "reasoningOutputTokens": 8,
+                "totalTokens": 180
+              },
+              "last": {
+                "inputTokens": 50,
+                "cachedInputTokens": 20,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 10,
+                "reasoningOutputTokens": 3,
+                "totalTokens": 60
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        },
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 40,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 10,
+                "reasoningOutputTokens": 2,
+                "totalTokens": 50
+              },
+              "last": {
+                "inputTokens": 40,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 10,
+                "reasoningOutputTokens": 2,
+                "totalTokens": 50
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        }
+      ],
+      "boundaryEvidence": "no reset boundary",
+      "expected": {
+        "inputTokens": null,
+        "coverage": "unknown",
+        "reason": "counter_reset"
+      }
+    },
+    {
+      "id": "missing_required_field",
+      "input": [
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "last": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        }
+      ],
+      "expected": {
+        "inputTokens": null,
+        "coverage": "unknown",
+        "reason": "malformed_usage"
+      }
+    },
+    {
+      "id": "foreign_scope",
+      "input": [
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "foreign-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 900,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 90,
+                "reasoningOutputTokens": 0,
+                "totalTokens": 990
+              },
+              "last": {
+                "inputTokens": 900,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 90,
+                "reasoningOutputTokens": 0,
+                "totalTokens": 990
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        }
+      ],
+      "expected": {
+        "inputTokens": null,
+        "coverage": "unknown",
+        "reason": "foreign_scope"
+      }
+    },
+    {
+      "id": "no_final_boundary",
+      "input": [
+        {
+          "method": "thread/tokenUsage/updated",
+          "params": {
+            "threadId": "fixture-thread",
+            "turnId": "fixture-turn",
+            "tokenUsage": {
+              "total": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "last": {
+                "inputTokens": 100,
+                "cachedInputTokens": 40,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 20,
+                "reasoningOutputTokens": 5,
+                "totalTokens": 120
+              },
+              "modelContextWindow": 128000
+            }
+          }
+        },
+        {
+          "method": "turn/completed",
+          "params": {
+            "threadId": "fixture-thread",
+            "turn": {
+              "id": "fixture-turn",
+              "status": "interrupted"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "inputTokens": null,
+        "observedInputTokens": 100,
+        "coverage": "partial",
+        "reason": "final_scope_unverified"
+      }
+    }
+  ]
+}

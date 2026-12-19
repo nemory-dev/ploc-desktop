@@ -4,12 +4,66 @@ import PlocRuntime
 import PlocRuntimeProtocol
 import SwiftUI
 
+struct NewTaskProjectChoice: Equatable {
+    let draft: String
+    let viewed: String
+}
+
+/// Compare distinct paths, so several tasks in one repository share the same short label.
+enum TaskProjectLabels {
+    static func make(_ paths: [String]) -> [String: String] {
+        let components = Dictionary(uniqueKeysWithValues: Set(paths).map { ($0, ($0 as NSString).pathComponents) })
+        var labels = [String: String]()
+        var remaining = Array(components.keys)
+        var depth = 1
+        while !remaining.isEmpty {
+            let groups = Dictionary(grouping: remaining) { path in
+                guard let parts = components[path], depth < parts.count else { return path }
+                return parts.suffix(depth).joined(separator: "/")
+            }
+            remaining = []
+            for (label, group) in groups {
+                if group.count == 1 { labels[group[0]] = label }
+                else { remaining.append(contentsOf: group) }
+            }
+            depth += 1
+        }
+        return labels
+    }
+}
+
+struct ReviewHandoffPreview {
+    let id = UUID()
+    let taskID: UUID
+    let workspace: String
+    let goal: String
+    let sourceProvider: AgentProvider
+    let sourceSessionID: String?
+    let recipient: AgentProvider
+    let context: ContextRecord
+    let runIDs: [UUID]
+    let runStates: [AgentRunState]
+
+    func matches(_ other: Self) -> Bool {
+        taskID == other.taskID && sourceSessionID == other.sourceSessionID && recipient == other.recipient &&
+            runIDs == other.runIDs && runStates == other.runStates &&
+            context.sourceRunID == other.context.sourceRunID &&
+            context.sourceOutputHash == other.context.sourceOutputHash && context.sourceResponseHash == other.context.sourceResponseHash &&
+            context.workspaceFingerprint == other.context.workspaceFingerprint && context.prompt.utf8.elementsEqual(other.context.prompt.utf8)
+    }
+}
+
 @MainActor
 final class AgentWorkspaceModel: ObservableObject {
     @Published private(set) var tasks: [AgentTask] = []
     @Published var selectedTaskID: UUID? {
         didSet {
             guard selectedTaskID != oldValue else { return }
+            if selectedTaskID == nil, experienceReturnDestination == nil {
+                inheritedProject = tasks.first { $0.id == oldValue }.map {
+                    NewTaskProjectChoice(draft: workspacePath, viewed: $0.workspace)
+                }
+            }
             resetSelectionInput()
             if selectedTask?.runs.contains(where: { $0.id == selectedRunID }) != true { selectedRunID = nil }
         }
@@ -18,17 +72,37 @@ final class AgentWorkspaceModel: ObservableObject {
         didSet { if selectedRunID != oldValue { resetSelectionInput() } }
     }
     @Published var showExperience = false
-    @Published var workspacePath = ""
+    @Published var workspacePath = "" {
+        didSet {
+            guard workspacePath != oldValue else { return }
+            rootLookupID = UUID()
+            experienceRoot = nil
+            folderCheckFailure = nil
+            if inputError == .folder { errorMessage = nil }
+        }
+    }
+    @Published private var inheritedProject: NewTaskProjectChoice?
     @Published var goal = ""
-    @Published var provider: AgentProvider = .codex
+    @Published var provider: AgentProvider = .codex {
+        didSet { if oldValue != provider { refreshDraftCLI() } }
+    }
+    @Published private(set) var reviewPreview: ReviewHandoffPreview?
+    @Published private(set) var reviewPreviewChanged = false
+    @Published private(set) var checkingReview = false
+    private var reviewGeneration = UUID()
     @Published var followUp = ""
     @Published var reviewFeedback = ""
     @Published var reviewResponseConfirmed = false
     @Published var excludedExperienceIDs: Set<UUID> = []
     @Published private var experienceReturnDestination: ExperienceReturnDestination?
     @Published private var experienceRoot: (input: String, root: String)?
+    @Published private var folderCheckFailure: String?
     private var rootLookupID = UUID()
-    @Published private(set) var errorMessage: String?
+    private enum InputError { case folder, cli }
+    private var inputError: InputError?
+    @Published private(set) var errorMessage: String? {
+        didSet { inputError = nil }
+    }
     @Published private(set) var storageIssue: WorkspaceStorageIssue?
     private var storageWriteErrorMessage: String?
     private var storageWriteFailureDescription: String?
@@ -39,7 +113,10 @@ final class AgentWorkspaceModel: ObservableObject {
     @Published private(set) var codex: CodexSession?
     @Published private(set) var terminal: ClaudeTerminalSession?
     @Published private(set) var terminalRunID: UUID?
-    @Published var cliPaths: [AgentProvider: String] = [:]
+    @Published var cliPaths: [AgentProvider: String] = [:] {
+        didSet { refreshDraftCLI() }
+    }
+    @Published private(set) var draftCLIPath: String?
     var workspaceValidator: ((URL) async throws -> Void)?
     let supportedActions: Set<WorkspaceAction>
     let pinnedWorkspace: String?
@@ -314,13 +391,75 @@ final class AgentWorkspaceModel: ObservableObject {
         selectedTask?.runs.first { $0.id == selectedRunID } ?? selectedTask?.runs.last
     }
     var hasActiveRun: Bool { activeRunID != nil || isPreparing || isFinishing || isRefreshingReview }
-    var canStart: Bool { supportedActions.contains(.start) && loaded && storageHealthy && !hasActiveRun }
+    var canStart: Bool { supportedActions.contains(.start) && loaded && storageHealthy && !hasActiveRun && !checkingReview }
     var goalByteLimit: Int { isConnectedWorkspace ? RuntimeSharedWorkspaceLimits.goalBytes : 131_072 }
     var goalInputIsValid: Bool { !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && goal.utf8.count <= goalByteLimit && !goal.utf8.contains(0) }
+    var canStartDraft: Bool {
+        canStart && goalInputIsValid && newTaskProjectChoice == nil &&
+            (usesRuntime || (draftFolderHint == nil && draftCLIPath != nil))
+    }
+    var workspaceBannerError: String? {
+        // The form shows these errors beside the field with its recovery action.
+        if selectedTask == nil, storageIssue == nil {
+            if inputError == .folder, folderCheckFailure != nil { return nil }
+            if inputError == .cli, draftCLIPath == nil { return nil }
+        }
+        return errorMessage
+    }
+    var draftFolderHint: String? {
+        guard !usesRuntime else { return nil }
+        if workspacePath.isEmpty { return "작업할 Git 프로젝트 폴더를 선택하세요." }
+        if !workspacePath.hasPrefix("/") { return "전체 경로를 입력하거나 폴더를 선택하세요." }
+        if let folderCheckFailure { return folderCheckFailure }
+        return experienceRoot == nil ? "Git 프로젝트 확인 중…" : nil
+    }
+    var canRetryFolderCheck: Bool { folderCheckFailure != nil }
+
+    private func folderIssue(at path: String) -> String? {
+        var isDirectory: ObjCBool = false
+        guard path.hasPrefix("/"), !path.utf8.contains(0),
+              FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return "존재하는 Git 프로젝트 폴더를 선택하세요."
+        }
+        guard access(path, R_OK | X_OK) == 0 else {
+            return "폴더 접근 권한을 확인하거나 다른 Git 프로젝트를 선택하세요."
+        }
+        return nil
+    }
+
+    func refreshDraftCLI() {
+        guard !usesRuntime, runtimeLaunchError == nil else { return }
+        if inputError == .cli { errorMessage = nil }
+        // Inspect the executable only. The provider checks the subscription at launch.
+        if let file = try? CLIConfiguration.executable(provider, override: cliPaths[provider]),
+           (try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            draftCLIPath = file.path
+        } else {
+            draftCLIPath = nil
+        }
+    }
+    var draftProjectPath: String? {
+        guard workspacePath.hasPrefix("/") else { return nil }
+        let input = RuntimePath.canonical(URL(fileURLWithPath: workspacePath))
+        return experienceRoot?.input == input ? experienceRoot?.root : input
+    }
+    var newTaskProjectChoice: NewTaskProjectChoice? {
+        guard !isConnectedWorkspace, selectedTaskID == nil, let inheritedProject,
+              workspacePath == inheritedProject.draft, let draft = draftProjectPath,
+              inheritedProject.viewed.hasPrefix("/"),
+              draft != RuntimePath.canonical(URL(fileURLWithPath: inheritedProject.viewed)) else { return nil }
+        return inheritedProject
+    }
+    func chooseNewTaskProject(_ choice: NewTaskProjectChoice, useViewed: Bool) {
+        guard canStart, newTaskProjectChoice == choice else { return }
+        if useViewed { workspacePath = choice.viewed }
+        inheritedProject = nil
+    }
     var executionBlockReason: String? {
         if storageIssue == .read { return "기록을 읽지 못해 실행을 차단했습니다. 기존 파일을 보존하고 기록 읽기만 재시도하세요." }
         if storageIssue == .write { return "기록 저장 실패로 실행을 차단했습니다. 저장만 재시도하며 CLI를 다시 실행하지 않습니다." }
         if !loaded { return "작업 기록을 준비하고 있습니다." }
+        if checkingReview { return "검토 요청에 포함할 현재 Git 변경을 확인하고 있습니다." }
         if isPreparing { return "실행 준비가 끝날 때까지 기다리거나 중단하세요." }
         if isFinishing { return "프로세스 종료와 기록 저장을 확인하고 있습니다." }
         if isRefreshingReview { return "현재 Git 변경과 기록 저장을 확인하고 있습니다." }
@@ -357,26 +496,34 @@ final class AgentWorkspaceModel: ObservableObject {
     }
     var experienceCandidates: [ExperienceCandidate] {
         guard supportedActions.contains(.experience) else { return [] }
-        guard workspacePath.hasPrefix("/") else { return [] }
-        let input = RuntimePath.canonical(URL(fileURLWithPath: workspacePath))
-        let root = experienceRoot?.input == input ? experienceRoot!.root : input
+        guard let root = draftProjectPath else { return [] }
         return Array(ExperienceReuse.candidates(tasks: tasks, workspace: root, goal: goal).prefix(3))
     }
 
     func refreshExperienceSuggestions() async {
-        guard supportedActions.contains(.experience) else { return }
+        guard !usesRuntime || supportedActions.contains(.experience) else { return }
         let id = UUID(); rootLookupID = id
-        guard workspacePath.hasPrefix("/") else { experienceRoot = nil; return }
-        let input = RuntimePath.canonical(URL(fileURLWithPath: workspacePath))
-        if experienceRoot?.input == input { return }
+        let path = workspacePath
         experienceRoot = nil
-        guard let result = try? await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"),
-            arguments: ["--no-optional-locks", "rev-parse", "--show-toplevel"], directory: URL(fileURLWithPath: input), timeout: 3, limit: 16_384),
-            result.exitCode == 0, !result.truncated, rootLookupID == id,
-            RuntimePath.canonical(URL(fileURLWithPath: workspacePath)) == input else { return }
-        let root = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard root.hasPrefix("/") else { return }
-        experienceRoot = (input, RuntimePath.canonical(URL(fileURLWithPath: root)))
+        folderCheckFailure = nil
+        guard path.hasPrefix("/") else { return }
+        if let issue = folderIssue(at: path) { folderCheckFailure = issue; return }
+        let input = RuntimePath.canonical(URL(fileURLWithPath: path))
+        do {
+            let result = try await BoundedCommand.run(executable: URL(fileURLWithPath: "/usr/bin/git"),
+                arguments: ["--no-optional-locks", "rev-parse", "--show-toplevel"], directory: URL(fileURLWithPath: input), timeout: 3, limit: 16_384)
+            guard rootLookupID == id, !Task.isCancelled else { return }
+            let root = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard result.exitCode == 0, !result.truncated, root.hasPrefix("/") else {
+                folderCheckFailure = "Git 저장소를 확인할 수 없습니다. 프로젝트 폴더와 접근 권한을 확인하세요."
+                return
+            }
+            experienceRoot = (input, RuntimePath.canonical(URL(fileURLWithPath: root)))
+            if inputError == .folder { errorMessage = nil }
+        } catch {
+            guard rootLookupID == id, !Task.isCancelled else { return }
+            folderCheckFailure = "Git 프로젝트를 다시 확인하세요. " + error.localizedDescription
+        }
     }
 
     init(directory: URL? = nil, lockDirectory: URL? = nil, runtimeConfiguration: RuntimeSyntheticWorkspace? = nil, runtimeLaunchError: String? = nil, runtimeEngine: RuntimeWorkspaceEngine? = nil,
@@ -409,6 +556,7 @@ final class AgentWorkspaceModel: ObservableObject {
         guard !loaded else { return }
         if let runtimeLaunchError { storageIssue = .read; errorMessage = runtimeLaunchError; return }
         if usesRuntime { await loadRuntime(); return }
+        refreshDraftCLI()
         do {
             if storageLease == nil {
                 storageLease = try WorkspaceLease(directory: await store.directory, lockDirectory: lockDirectory)
@@ -434,7 +582,12 @@ final class AgentWorkspaceModel: ObservableObject {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.message = "에이전트가 작업할 Git 프로젝트를 선택하세요."
-        if panel.runModal() == .OK, let url = panel.url { workspacePath = url.path }
+        if panel.runModal() == .OK, let url = panel.url {
+            let samePath = workspacePath == url.path
+            workspacePath = url.path
+            inheritedProject = nil
+            if samePath { Task { await refreshExperienceSuggestions() } }
+        }
     }
 
     func chooseCLI() {
@@ -444,14 +597,19 @@ final class AgentWorkspaceModel: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.message = "설치하고 로그인한 \(provider.title) 실행 파일을 선택하세요."
         if panel.runModal() == .OK, let url = panel.url {
-            guard FileManager.default.isExecutableFile(atPath: url.path) else { errorMessage = "실행 가능한 CLI 파일을 선택하세요."; return }
+            guard FileManager.default.isExecutableFile(atPath: url.path) else {
+                errorMessage = "실행 가능한 CLI 파일을 선택하세요."
+                inputError = .cli
+                return
+            }
             cliPaths[provider] = url.path
             UserDefaults.standard.set(url.path, forKey: "m1.cli.\(provider.rawValue)")
         }
     }
 
-    func startNewTask(purpose: AgentRunPurpose = .implementation, contextPrompt: String? = nil) async {
-        guard canStart else { return }
+    func startNewTask(purpose: AgentRunPurpose = .implementation, contextPrompt: String? = nil,
+                      displayedProjectPath: String? = nil) async {
+        guard canStart, newTaskProjectChoice == nil else { return }
         if isConnectedWorkspace {
             guard provider == .codex, purpose == .implementation, contextPrompt == nil,
                   workspacePath == pinnedWorkspace, goalInputIsValid else {
@@ -480,8 +638,10 @@ final class AgentWorkspaceModel: ObservableObject {
         }
         let prompt = goal.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, prompt.utf8.count <= 128 * 1_024 else { errorMessage = "작업 목표를 128 KiB 이내로 입력하세요."; return }
-        guard workspacePath.hasPrefix("/"), (try? URL(fileURLWithPath: workspacePath).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-            errorMessage = "존재하는 Git 프로젝트 폴더를 선택하세요."
+        if let issue = folderIssue(at: workspacePath) {
+            folderCheckFailure = issue
+            errorMessage = issue
+            inputError = .folder
             return
         }
         isPreparing = true
@@ -489,15 +649,40 @@ final class AgentWorkspaceModel: ObservableObject {
         errorMessage = nil
         let previewedCandidates = purpose == .review ? [] : experienceCandidates
         let excluded = excludedExperienceIDs
+        let input = workspacePath, selectedProvider = provider
+        let displayedCLI = draftCLIPath
+        var checkingInput: InputError? = .folder
         do {
             let selected = URL(fileURLWithPath: RuntimePath.canonical(URL(fileURLWithPath: workspacePath)))
+            let displayedRoot = displayedProjectPath ?? (experienceRoot?.input == selected.path ? experienceRoot?.root : nil)
             let preliminary = try await captureWorkspace(selected)
+            if let displayedRoot, displayedRoot != preliminary.rootPath {
+                // A late Git lookup or a moved repository must not silently redirect the visible target.
+                if workspacePath == input {
+                    rootLookupID = UUID()
+                    experienceRoot = (selected.path, preliminary.rootPath)
+                }
+                throw AgentRuntimeError.message("표시한 폴더와 실제 Git 프로젝트가 다릅니다. 실행 폴더를 확인한 뒤 다시 시작하세요.")
+            }
             let root = URL(fileURLWithPath: preliminary.rootPath)
             let acquired = try WorkspaceLease(directory: root, lockDirectory: lockDirectory)
             lease = acquired
             let before = try await captureWorkspace(root)
             guard !stopping else { throw CancellationError() }
-            var task = AgentTask(workspace: before.rootPath, goal: prompt, provider: provider)
+            guard input == workspacePath, selectedProvider == provider, preliminary.rootPath == before.rootPath else {
+                throw AgentRuntimeError.message("실행 대상이 변경되었습니다. 프로젝트와 CLI를 확인한 뒤 다시 시작하세요.")
+            }
+            checkingInput = .cli
+            // A CLI may have moved since the form was displayed. Do not persist a phantom run.
+            refreshDraftCLI()
+            guard let draftCLIPath else {
+                throw AgentRuntimeError.message("\(provider.title) 실행 파일을 찾을 수 없습니다. CLI 위치를 선택하세요.")
+            }
+            guard displayedCLI == nil || displayedCLI == draftCLIPath else {
+                throw AgentRuntimeError.message("실행 파일 위치가 변경되었습니다. 경로를 확인한 뒤 다시 시작하세요.")
+            }
+            checkingInput = nil
+            var task = AgentTask(workspace: before.rootPath, goal: prompt, provider: selectedProvider)
             task.runs[0].purpose = purpose
             task.runs[0].before = before
             let candidates = previewedCandidates.filter { candidate in
@@ -515,8 +700,12 @@ final class AgentWorkspaceModel: ObservableObject {
             workspacePath = before.rootPath
             stopping = false
             try await persist()
-            try await launch(taskID: task.id, runID: task.runs[0].id, resuming: false, prompt: initialPrompt)
-        } catch { await launchFailed(error) }
+            try await launch(taskID: task.id, runID: task.runs[0].id, resuming: false, prompt: initialPrompt,
+                             executablePath: draftCLIPath)
+        } catch {
+            await launchFailed(error)
+            if !(error is CancellationError) { inputError = checkingInput }
+        }
         isPreparing = false
     }
 
@@ -566,10 +755,10 @@ final class AgentWorkspaceModel: ObservableObject {
         isPreparing = false
     }
 
-    private func launch(taskID: UUID, runID: UUID, resuming: Bool, prompt: String) async throws {
+    private func launch(taskID: UUID, runID: UUID, resuming: Bool, prompt: String, executablePath: String? = nil) async throws {
         guard let task = tasks.first(where: { $0.id == taskID }), let run = task.runs.first(where: { $0.id == runID }) else { return }
         let directory = URL(fileURLWithPath: task.workspace)
-        let executable = try CLIConfiguration.executable(run.provider, override: cliPaths[run.provider])
+        let executable = try CLIConfiguration.executable(run.provider, override: executablePath ?? cliPaths[run.provider])
         var environment = CLIConfiguration.environment(directory: directory.path)
         // GUI launches have a narrow PATH. Keep the chosen CLI's runtime directory available.
         environment["PATH"] = executable.deletingLastPathComponent().path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
@@ -643,50 +832,103 @@ final class AgentWorkspaceModel: ObservableObject {
         }
     }
 
-    func startReview() async { await startHandoff(fixing: false) }
-    func startFix() async { await startHandoff(fixing: true) }
+    func startReview() async {
+        if usesRuntime { await runtimeHandoff(fixing: false); return }
+        await prepareReview(confirming: nil)
+    }
 
-    private func startHandoff(fixing: Bool) async {
-        guard supportedActions.contains(fixing ? .fix : .review) else { return }
-        if usesRuntime {
-            guard canStart, let task = selectedTask, let run = selectedRun else { return }
-            await performRuntime { try await $0.perform(fixing
-                ? .fix(taskID: task.id, runID: run.id, feedback: self.reviewFeedback, confirmed: self.reviewResponseConfirmed)
-                : .review(taskID: task.id, runID: run.id)) }
-            return
+    func cancelReviewPreview() {
+        reviewGeneration = UUID()
+        reviewPreview = nil
+        reviewPreviewChanged = false
+    }
+
+    func sendReview(_ previewID: UUID) async {
+        guard !usesRuntime, reviewPreview?.id == previewID else { return }
+        await prepareReview(confirming: previewID)
+    }
+
+    private func prepareReview(confirming previewID: UUID?) async {
+        guard supportedActions.contains(.review), canStart, let task = selectedTask, let source = selectedRun else { return }
+        if let reason = selectedTaskProcessBlockReason { cancelReviewPreview(); errorMessage = reason; return }
+        let generation = reviewGeneration
+        checkingReview = true; stopping = false; errorMessage = nil
+        defer { checkingReview = false }
+        do {
+            let directory = URL(fileURLWithPath: RuntimePath.canonical(URL(fileURLWithPath: task.workspace)))
+            let heldLease = try previewID.map { _ in try WorkspaceLease(directory: directory, lockDirectory: lockDirectory) }
+            let current = try await captureWorkspace(directory)
+            try Task.checkCancellation()
+            guard generation == reviewGeneration, !stopping, let latest = selectedTask, latest.id == task.id,
+                  let selected = selectedRun, selected.id == source.id else { return }
+            guard selected.state != .failed else { throw AgentRuntimeError.message("실패한 실행의 결과를 먼저 확인하세요.") }
+            let run = try AgentHandoff.review(task: latest, source: selected, current: current)
+            guard let context = run.context else { throw AgentRuntimeError.message("검토 요청문을 구성하지 못했습니다.") }
+            let fresh = ReviewHandoffPreview(taskID: latest.id, workspace: latest.workspace, goal: latest.goal,
+                sourceProvider: selected.provider, sourceSessionID: selected.sessionID, recipient: run.provider,
+                context: context, runIDs: latest.runs.map(\.id), runStates: latest.runs.map(\.state))
+            guard let previewID, let shown = reviewPreview, shown.id == previewID, shown.matches(fresh) else {
+                reviewPreviewChanged = previewID != nil
+                reviewPreview = fresh
+                return
+            }
+            cancelReviewPreview()
+            lease = heldLease
+            checkingReview = false
+            isPreparing = true
+            defer { isPreparing = false }
+            do { try await launchHandoff(run, task: latest, resuming: false) }
+            catch { await launchFailed(error) }
+        } catch {
+            guard generation == reviewGeneration else { return }
+            cancelReviewPreview()
+            errorMessage = error.localizedDescription
         }
-        guard canStart, var task = selectedTask, var source = selectedRun else { return }
+    }
+
+    private func runtimeHandoff(fixing: Bool) async {
+        guard supportedActions.contains(fixing ? .fix : .review), canStart, let task = selectedTask, let run = selectedRun else { return }
+        await performRuntime { try await $0.perform(fixing
+            ? .fix(taskID: task.id, runID: run.id, feedback: self.reviewFeedback, confirmed: self.reviewResponseConfirmed)
+            : .review(taskID: task.id, runID: run.id)) }
+    }
+
+    func startFix() async {
+        if usesRuntime { await runtimeHandoff(fixing: true); return }
+        guard supportedActions.contains(.fix), canStart, var task = selectedTask, var source = selectedRun else { return }
         if let reason = selectedTaskProcessBlockReason { errorMessage = reason; return }
-        isPreparing = true
-        stopping = false
-        errorMessage = nil
+        isPreparing = true; stopping = false; errorMessage = nil
+        defer { isPreparing = false }
         do {
             let directory = URL(fileURLWithPath: RuntimePath.canonical(URL(fileURLWithPath: task.workspace)))
             lease = try WorkspaceLease(directory: directory, lockDirectory: lockDirectory)
             let current = try await captureWorkspace(directory)
             guard !stopping else { throw CancellationError() }
-            if fixing, source.provider == .claude {
+            if source.provider == .claude {
                 guard reviewResponseConfirmed || source.userConfirmedReview == true else {
                     throw AgentRuntimeError.message("Claude의 검토 응답을 직접 확인한 뒤 ‘검토 응답을 확인했습니다’를 선택하세요. 신뢰/준비 화면만으로 수정하지 않습니다.")
                 }
                 source.userConfirmedReview = true
                 if let sourceIndex = task.runs.firstIndex(where: { $0.id == source.id }) { task.runs[sourceIndex] = source }
             }
-            let run = fixing ? try AgentHandoff.fix(task: task, review: source, current: current, feedback: reviewFeedback)
-                             : try AgentHandoff.review(task: task, source: source, current: current)
-            guard let index = tasks.firstIndex(where: { $0.id == task.id }), let context = run.context else {
-                throw AgentRuntimeError.message("작업 연결을 확인하지 못했습니다.")
-            }
-            task.runs.append(run)
-            tasks[index] = task
-            selectedRunID = run.id
-            activeRunID = run.id
-            try await persist() // Exact handoff payload is durable before either CLI receives it.
-            try await launch(taskID: task.id, runID: run.id, resuming: fixing, prompt: context.prompt)
-            reviewFeedback = ""
-            reviewResponseConfirmed = false
+            let run = try AgentHandoff.fix(task: task, review: source, current: current, feedback: reviewFeedback)
+            try await launchHandoff(run, task: task, resuming: true)
         } catch { await launchFailed(error) }
-        isPreparing = false
+    }
+
+    private func launchHandoff(_ run: AgentRun, task: AgentTask, resuming: Bool) async throws {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }), let context = run.context else {
+            throw AgentRuntimeError.message("작업 연결을 확인하지 못했습니다.")
+        }
+        var updated = task
+        updated.runs.append(run)
+        tasks[index] = updated
+        selectedRunID = run.id
+        activeRunID = run.id
+        try await persist()
+        try await launch(taskID: task.id, runID: run.id, resuming: resuming, prompt: context.prompt)
+        reviewFeedback = ""
+        reviewResponseConfirmed = false
     }
 
     func stop() async {
@@ -870,15 +1112,16 @@ final class AgentWorkspaceModel: ObservableObject {
 
     func beginNewTask() {
         guard canStart else { return }
+        experienceReturnDestination = nil
         selectedTaskID = nil
         selectedRunID = nil
         goal = ""
         excludedExperienceIDs = []
         resetSelectionInput()
-        experienceReturnDestination = nil
     }
 
     private func resetSelectionInput() {
+        cancelReviewPreview()
         showExperience = false
         followUp = ""
         reviewFeedback = ""
@@ -938,6 +1181,7 @@ final class AgentWorkspaceModel: ObservableObject {
     }
 
     func prepareToQuit() async -> Bool {
+        cancelReviewPreview()
         if let runtimeEngine {
             await detachRuntimeTerminal()
             runtimeObservation?.cancel(); runtimeObservation = nil

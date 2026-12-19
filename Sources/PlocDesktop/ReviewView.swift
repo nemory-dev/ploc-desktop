@@ -2,6 +2,7 @@ import PlocCore
 import SwiftUI
 
 struct ReviewView: View {
+    let navigation: ShellNavigation
     @StateObject private var model = ReviewModel()
     @State private var confirmDeletion = false
     @FocusState private var searchFocused: Bool
@@ -13,23 +14,17 @@ struct ReviewView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        ShellSplitView(navigation: navigation) {
+            WorkspaceSidebarAction(title: "기록 가져오기", symbol: "plus") { model.chooseFile() }
+                .disabled(!model.canMutate)
+        } sidebar: {
             List(selection: snapshotSelection) {
-                Section {
-                    Button {
-                        model.returnToSearch()
-                        searchFocused = true
-                    } label: { Label("검색", systemImage: "magnifyingglass") }
-                    .buttonStyle(.plain)
-                }
                 Section("저장된 원문") {
                     ForEach(model.snapshots) { snapshot in
                         snapshotRow(snapshot).tag(snapshot.id)
                     }
                 }
             }
-            .navigationTitle("Ploc")
-            .navigationSplitViewColumnWidth(min: 230, ideal: 275)
         } detail: {
             VStack(spacing: 0) {
                 statusMessages
@@ -89,7 +84,6 @@ struct ReviewView: View {
             if !model.showSearch { model.returnToSearch() }
             searchFocused = false
         }
-        .frame(minWidth: 1000, minHeight: 680)
     }
 
     private var searchBar: some View {
@@ -198,14 +192,18 @@ private struct SearchResultsView: View {
             } description: {
                 Text("Codex 또는 Claude Code JSONL 파일의 요청·응답·도구 기록을 읽고 추출 텍스트를 검색할 수 있습니다.\n원문은 이 Mac에 보관하며 외부로 자동 전송하지 않습니다.")
             } actions: {
-                Button("JSONL 기록 가져오기") { model.chooseFile() }
-                    .buttonStyle(.borderedProminent).disabled(!model.canMutate)
-                Text("Codex: paginated · 0.155.0-alpha.9.2 / 0.158.0-alpha.2")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("Claude Code: 단일 세션 JSONL 실험 지원 · 선택 파일만 수집")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("파일 최대 64 MiB")
-                    .font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    Button("JSONL 기록 가져오기") { model.chooseFile() }
+                        .buttonStyle(.borderedProminent).disabled(!model.canMutate)
+                    Text("Codex: paginated · 0.155.0-alpha.9.2 / 0.158.0-alpha.2")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Claude Code: 단일 세션 JSONL 실험 지원 · 선택 파일만 수집")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("파일 최대 64 MiB")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             }
         } else if model.isPreparingIndex {
             ContentUnavailableView("검색을 준비하고 있습니다", systemImage: "magnifyingglass",

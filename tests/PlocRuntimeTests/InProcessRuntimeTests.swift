@@ -81,6 +81,14 @@ struct InProcessRuntimeTests {
             let results = await [a, b]
             #expect(results.filter { $0 }.count == 1)
             #expect(try await host.snapshot().runs.count == 1)
+            // READY/GO transitions advance revision after execute() returns. Inspect
+            // workspaceBusy only after those transitions; the fixture then sleeps
+            // without emitting output or changing revision until interrupted.
+            for _ in 0..<500 {
+                if try await host.snapshot().runs.first?.state == .running { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(try await host.snapshot().runs.first?.state == .running)
             let busy = try await startCommand(host)
             await #expect(throws: RuntimeFailure.workspaceBusy) { try await host.execute(busy) }
             let snapshot = try await host.snapshot()
@@ -222,7 +230,7 @@ struct InProcessRuntimeTests {
             _ = try await host.execute(startCommand(host))
             let run = try await finished(host)
             #expect(run.outputTruncated == (byteCount > 1_048_576))
-            #expect(run.state == (byteCount > 1_048_576 ? .failed : .exited))
+            #expect(run.state == (byteCount > 1_048_576 ? .failed : .exited), "exit=\(String(describing: run.exitCode)), notice=\(run.responseNotice ?? "none")")
             var cursor: UInt64 = 0
             var retained = Data()
             var pages = 0

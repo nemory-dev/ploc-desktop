@@ -44,7 +44,7 @@ struct ParallelWorkspaceView: View {
             } else {
                 newGroup
             }
-        }.frame(minWidth: 1100, minHeight: 740)
+        }
             .sheet(item: $previousReview) { request in
                 PreviousIntegrationReviewView(model: model, request: request)
             }

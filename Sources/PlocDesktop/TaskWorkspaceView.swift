@@ -4,6 +4,7 @@ import SwiftUI
 
 struct TaskWorkspaceView: View {
     @ObservedObject var model: AgentWorkspaceModel
+    var navigation: ShellNavigation?
     var allowsNewTasks = true
     var allowsHandoff = true
     var allowsExecution = true
@@ -12,100 +13,34 @@ struct TaskWorkspaceView: View {
     @State private var stopConfirmationRunID: UUID?
     @State private var showingStopConfirmation = false
     @State private var purgeRunID: UUID?
+    @State private var showCLISettings = false
 
     var body: some View {
-        NavigationSplitView {
-            VStack(spacing: 0) {
-                if allowsNewTasks {
-                    Button { model.beginNewTask() } label: {
-                        Label("새 작업", systemImage: "plus")
-                            .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).padding(12).disabled(!allowsExecution || !model.canStart)
+        Group {
+            if let navigation {
+                ShellSplitView(navigation: navigation) {
+                    WorkspaceSidebarAction(title: "새 작업", symbol: "plus") { model.beginNewTask() }
+                        .disabled(!allowsExecution || !model.canStart)
+                } sidebar: {
+                    taskList
+                } detail: {
+                    taskDetail
                 }
-                List(selection: $model.selectedTaskID) {
-                    ForEach(model.tasks) { task in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(verbatim: task.goal).lineLimit(2)
-                            Text(URL(fileURLWithPath: task.workspace).lastPathComponent).font(.caption).foregroundStyle(.secondary)
-                            if let run = task.runs.last {
-                                Text("\(run.provider.title) · \(model.guidance(for: run).title)").font(.caption)
-                            }
-                        }.padding(.vertical, 4).tag(task.id)
-                    }
+            } else {
+                // Parallel lanes keep their own task selection inside the group.
+                NavigationSplitView {
+                    taskList.navigationTitle("작업")
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+                } detail: {
+                    taskDetail
                 }
             }
-            .navigationTitle("작업")
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-        } detail: {
-            VStack(spacing: 0) {
-                if let title = model.experienceReturnTitle {
-                    HStack {
-                        Button { model.returnFromExperienceSource() } label: {
-                            Label(title, systemImage: "arrow.uturn.backward")
-                        }.disabled(model.hasActiveRun)
-                        Spacer()
-                    }.padding(12)
-                    Divider()
-                }
-                if let error = model.errorMessage {
-                    HStack(alignment: .top) {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Text(verbatim: error).textSelection(.enabled)
-                        Spacer()
-                        if model.runtimeReceiptCommandID != nil {
-                            Button("명령 접수 확인") { Task { await model.queryRuntimeReceipt() } }
-                        }
-                        if let issue = model.storageIssue {
-                            Button(issue == .read ? "기록 다시 읽기" : "저장만 재시도") { Task { await model.saveReportingError() } }
-                                .disabled(model.isPreparing || model.isFinishing)
-                        }
-                    }.font(.callout).padding(12).background(.quaternary)
-                    if model.storageIssue != nil {
-                        Text(model.executionBlockReason ?? "기록을 확인하세요.")
-                            .font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
-                        Text(verbatim: model.recordFileURL.path)
-                            .font(.caption).textSelection(.enabled).padding([.horizontal, .bottom], 12)
-                    }
-                    Divider()
-                }
-                if let task = model.selectedTask, let run = model.selectedRun {
-                    taskHeader(task, run: run)
-                    Divider()
-                    HSplitView {
-                        execution(run).frame(minWidth: 390)
-                        VStack(alignment: .leading, spacing: 10) {
-                            if model.supportedActions.contains(.experience) {
-                            Picker("결과 보기", selection: $model.showExperience) {
-                                Text("Git 변경").tag(false)
-                                Text(task.experiences?.contains(where: { $0.evidence.runID == run.id && $0.state == .draft }) == true ? "경험 초안 · 준비됨" : "경험 초안").tag(true)
-                            }.pickerStyle(.segmented).padding([.horizontal, .top], 14)
-                            }
-                            if model.showExperience && model.supportedActions.contains(.experience) { ExperienceResultView(model: model, task: task, run: run).padding(14) }
-                            else { review(run) }
-                        }.frame(minWidth: 360, idealWidth: 460)
-                    }
-                    if allowsHandoff && (model.supportedActions.contains(.review) || model.supportedActions.contains(.fix)) {
-                        Divider()
-                        if model.hasActiveRun {
-                            Text(blockedReason ?? "현재 실행을 종료한 뒤 다음 단계로 이동할 수 있습니다.")
-                                .font(.caption).foregroundStyle(.secondary).padding(12)
-                        } else {
-                            handoffActions(run).disabled(!allowsExecution)
-                        }
-                    }
-                    if model.supportedActions.contains(.resume) {
-                        Divider()
-                        followUp(run).disabled(!allowsExecution)
-                    }
-                } else if allowsNewTasks { newTask }
-                else {
-                    ContentUnavailableView("실행 기록이 없습니다", systemImage: "terminal",
-                        description: Text("이 공간의 실행과 재시도는 병렬 작업 화면에서 시작하세요."))
-                }
-            }.navigationTitle(model.selectedTask == nil ? "작업 시작" : "실행과 결과 검토")
         }
-        .frame(minWidth: 1100, minHeight: allowsNewTasks ? 740 : 440)
         .task(id: model.workspacePath) { await model.refreshExperienceSuggestions() }
+        .sheet(isPresented: Binding(get: { model.reviewPreview != nil }, set: { if !$0 { model.cancelReviewPreview() } })) {
+            ReviewHandoffSheet(model: model)
+        }
+        .onDisappear { model.cancelReviewPreview() }
         .confirmationDialog("Claude 세션을 종료할까요?", isPresented: $showingStopConfirmation, titleVisibility: .visible) {
             Button("진행 중 작업을 중단하고 세션 종료", role: .destructive) {
                 let expected = stopConfirmationRunID
@@ -130,54 +65,149 @@ struct TaskWorkspaceView: View {
         }
     }
 
-    private var newTask: some View {
-        ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("프로젝트와 목표를 선택하세요").font(.title2)
-            HStack {
-                if model.isConnectedWorkspace { Text(verbatim: model.workspacePath).textSelection(.enabled) }
-                else {
-                    TextField("Git 프로젝트 폴더", text: $model.workspacePath)
-                    Button("폴더 선택") { model.chooseFolder() }
+    private var taskList: some View {
+        let labels = TaskProjectLabels.make(model.tasks.map(\.workspace))
+        return List(selection: $model.selectedTaskID) {
+            ForEach(model.tasks) { task in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: task.goal).lineLimit(2)
+                    Text(verbatim: labels[task.workspace] ?? task.workspace)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .help(task.workspace)
+                    if let run = task.runs.last {
+                        Text("\(run.provider.title) · \(model.guidance(for: run).title)").font(.caption)
+                    }
+                }.padding(.vertical, 4).tag(task.id)
+            }
+        }
+    }
+
+    private var taskDetail: some View {
+        VStack(spacing: 0) {
+            if let title = model.experienceReturnTitle {
+                HStack {
+                    Button { model.returnFromExperienceSource() } label: {
+                        Label(title, systemImage: "arrow.uturn.backward")
+                    }.disabled(model.hasActiveRun)
+                    Spacer()
+                }.padding(12)
+                Divider()
+            }
+            if let error = model.workspaceBannerError {
+                HStack(alignment: .top) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Text(verbatim: error).textSelection(.enabled)
+                    Spacer()
+                    if model.runtimeReceiptCommandID != nil {
+                        Button("명령 접수 확인") { Task { await model.queryRuntimeReceipt() } }
+                    }
+                    if let issue = model.storageIssue {
+                        Button(issue == .read ? "기록 다시 읽기" : "저장만 재시도") { Task { await model.saveReportingError() } }
+                            .disabled(model.isPreparing || model.isFinishing)
+                    }
+                }.font(.callout).padding(12).background(.quaternary)
+                if model.storageIssue != nil {
+                    Text(model.executionBlockReason ?? "기록을 확인하세요.")
+                        .font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
+                    Text(verbatim: model.recordFileURL.path)
+                        .font(.caption).textSelection(.enabled).padding([.horizontal, .bottom], 12)
                 }
-            }.disabled(!allowsExecution)
-            if !model.isConnectedWorkspace {
-            Picker("실행할 CLI", selection: $model.provider) {
-                ForEach(AgentProvider.allCases, id: \.self) { Text($0.title).tag($0) }
-            }.pickerStyle(.segmented).frame(maxWidth: 360).disabled(!allowsExecution)
-            HStack {
-                Text("설치된 CLI · 기존 구독 로그인 확인 후 실행").foregroundStyle(.secondary)
-                Spacer()
-                Button("CLI 위치 선택…") { model.chooseCLI() }.disabled(!allowsExecution)
-            }.font(.callout)
-            if let path = model.cliPaths[model.provider] {
-                Text(verbatim: path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Divider()
             }
-            } else { Text("Codex · 등록한 CLI로 새 작업 시작").font(.callout) }
-            if model.provider == .claude {
-                Text("Claude 구현·수정은 기존 CLAUDE.md·skills·MCP 설정을 사용합니다. 구독 인증을 고정하며 API/provider 설정은 적용하지 않습니다. 읽기 전용 검토에서는 hooks·MCP·쓰기 도구를 제외합니다.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if let task = model.selectedTask, let run = model.selectedRun {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        taskHeader(task, run: run)
+                        Divider()
+                        HSplitView {
+                            execution(run).frame(minWidth: 390)
+                            VStack(alignment: .leading, spacing: 10) {
+                                if model.supportedActions.contains(.experience) {
+                                Picker("결과 보기", selection: $model.showExperience) {
+                                    Text("Git 변경").tag(false)
+                                    Text(task.experiences?.contains(where: { $0.evidence.runID == run.id && $0.state == .draft }) == true ? "경험 초안 · 준비됨" : "경험 초안").tag(true)
+                                }.pickerStyle(.segmented).padding([.horizontal, .top], 14)
+                                }
+                                if model.showExperience && model.supportedActions.contains(.experience) { ExperienceResultView(model: model, task: task, run: run).padding(14) }
+                                else { review(run) }
+                            }.frame(minWidth: 360, idealWidth: 460)
+                        }.frame(minHeight: 320)
+                        if allowsHandoff && (model.supportedActions.contains(.review) || model.supportedActions.contains(.fix)) {
+                            Divider()
+                            if model.hasActiveRun {
+                                Text(blockedReason ?? "현재 실행을 종료한 뒤 다음 단계로 이동할 수 있습니다.")
+                                    .font(.caption).foregroundStyle(.secondary).padding(12)
+                            } else {
+                                handoffActions(run).disabled(!allowsExecution)
+                            }
+                        }
+                        if model.supportedActions.contains(.resume) {
+                            Divider()
+                            followUp(run).disabled(!allowsExecution)
+                        }
+                    }
+                }
+            } else if allowsNewTasks { newTask }
+            else {
+                ContentUnavailableView("실행 기록이 없습니다", systemImage: "terminal",
+                    description: Text("이 공간의 실행과 재시도는 병렬 작업 화면에서 시작하세요."))
             }
-            Text("작업 목표").font(.headline)
-            TextEditor(text: $model.goal)
-                .font(.body).padding(6).frame(minHeight: 120, maxHeight: 240)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.separator))
-                .accessibilityLabel("작업 목표")
-                .disabled(!allowsExecution)
-            Text("선택한 프로젝트에서 CLI가 실행됩니다. Codex 승인은 앱에, Claude 승인은 아래 CLI 화면에 표시합니다. API 인증으로 자동 전환하지 않습니다.")
-                .font(.callout).foregroundStyle(.secondary)
+        }.navigationTitle(model.selectedTask == nil ? "작업 시작" : "실행과 결과 검토")
+    }
+
+    private var newTask: some View {
+        let displayedProject = model.draftProjectPath
+        return ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("프로젝트").font(.headline)
+                if model.isConnectedWorkspace {
+                    Text(verbatim: model.workspacePath).textSelection(.enabled)
+                } else {
+                    HStack {
+                        TextField("Git 프로젝트 폴더", text: $model.workspacePath)
+                        Button("폴더 선택", systemImage: "folder") { model.chooseFolder() }
+                            .labelStyle(WorkspaceRowLabelStyle()).buttonStyle(.accessoryBar)
+                    }
+                    if let hint = model.draftFolderHint {
+                        HStack {
+                            Text(verbatim: hint).foregroundStyle(.secondary)
+                            if model.canRetryFolderCheck {
+                                Button("폴더 다시 확인") { Task { await model.refreshExperienceSuggestions() } }
+                            }
+                        }.font(.callout)
+                    }
+                }
+            }.disabled(!allowsExecution || model.isPreparing)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("작업 목표").font(.headline)
+                TextEditor(text: $model.goal)
+                    .font(.body).padding(6).frame(minHeight: 120, maxHeight: 240)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.separator))
+                    .accessibilityLabel("작업 목표")
+                    .disabled(!allowsExecution || model.isPreparing)
+            }
             if model.isConnectedWorkspace {
+                Text("Codex · 등록한 CLI로 새 작업 시작").font(.callout)
                 Text("목표 \(model.goal.utf8.count)/4096 bytes · 최대 64개 실행. 누적 승인·저장 상한에 먼저 도달할 수 있습니다. 새 공간에서는 경험을 재사용하지 않습니다.")
                     .font(.caption).foregroundStyle(.secondary)
-            } else { ExperienceSuggestionsView(model: model).disabled(!allowsExecution) }
+            } else {
+                executionTool.disabled(!allowsExecution || model.isPreparing)
+                ExperienceSuggestionsView(model: model).disabled(!allowsExecution)
+                if let draft = displayedProject, model.draftFolderHint == nil || model.newTaskProjectChoice != nil {
+                    projectTarget(draft)
+                }
+            }
             HStack {
-                Button("작업 시작") { Task { await model.startNewTask() } }
+                Button("작업 시작") { Task { await model.startNewTask(displayedProjectPath: displayedProject) } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!allowsExecution || !model.canStart || !model.goalInputIsValid)
+                    .disabled(!allowsExecution || !model.canStartDraft)
                     .keyboardShortcut(.return, modifiers: .command)
+                    // Rebind the window shortcut when only the displayed path changes.
+                    .id(displayedProject)
                 if model.isPreparing {
                     ProgressView().controlSize(.small)
-                    Text("구독 로그인과 작업 공간 확인 중…")
+                    Text("작업 공간과 실행 환경 확인 중…")
                     Button("중단") { Task { await model.stop() } }
                 }
             }
@@ -187,6 +217,64 @@ struct TaskWorkspaceView: View {
             Spacer()
         }.padding(28).disabled(model.hasActiveRun && !model.isPreparing)
         }
+    }
+
+    private var executionTool: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Picker("실행할 도구", selection: $model.provider) {
+                ForEach(AgentProvider.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented).frame(maxWidth: 380)
+            if model.usesRuntime {
+                Text("합성 실행 환경에 등록된 CLI를 사용합니다.").foregroundStyle(.secondary)
+            } else if let path = model.draftCLIPath {
+                DisclosureGroup(isExpanded: $showCLISettings) {
+                    Button("CLI 위치 선택…") { model.chooseCLI() }
+                } label: {
+                    Text("실행 파일 · \(path)").lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(.secondary).help(path)
+                }
+            } else {
+                HStack {
+                    Label("\(model.provider.title) 실행 파일을 찾을 수 없습니다.", systemImage: "exclamationmark.triangle")
+                    Button("CLI 위치 선택…") { model.chooseCLI() }
+                    Button("CLI 다시 확인") { model.refreshDraftCLI() }
+                }
+            }
+            if model.provider == .claude {
+                Text("Claude Code 승인은 터미널에서 처리합니다. 구현·수정은 기존 CLAUDE.md·skills·MCP 설정을 사용합니다. 읽기 전용 검토에서는 hooks·MCP·쓰기 도구를 제외합니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Codex 승인은 앱에서 처리합니다.").foregroundStyle(.secondary)
+            }
+            Text("시작할 때 기존 구독 로그인을 확인합니다. API 인증으로 전환하지 않습니다.")
+                .foregroundStyle(.secondary)
+        }.font(.callout)
+    }
+
+    private func projectTarget(_ draft: String) -> some View {
+        let labels = TaskProjectLabels.make(model.tasks.map(\.workspace) + [draft])
+        let folder = labels[draft] ?? draft
+        return VStack(alignment: .leading, spacing: 6) {
+            if let choice = model.newTaskProjectChoice {
+                Label("방금 본 프로젝트와 작성 폴더가 다릅니다. \(model.provider.title) 실행 위치를 선택하세요.", systemImage: "folder.badge.questionmark")
+                    .font(.callout.weight(.medium))
+                ViewThatFits(in: .horizontal) {
+                    HStack { projectOptions(choice, folder: folder, viewed: labels[choice.viewed] ?? choice.viewed) }
+                    VStack(alignment: .leading) { projectOptions(choice, folder: folder, viewed: labels[choice.viewed] ?? choice.viewed) }
+                }
+                .disabled(!allowsExecution || !model.canStart)
+            } else {
+                Label("\(model.provider.title) · 실행 폴더 \(folder)", systemImage: "folder")
+                    .font(.callout.weight(.medium)).help(draft)
+            }
+        }
+    }
+
+    @ViewBuilder private func projectOptions(_ choice: NewTaskProjectChoice, folder: String, viewed: String) -> some View {
+        Button("작성 폴더 \(folder) 유지") { model.chooseNewTaskProject(choice, useViewed: false) }
+            .help(choice.draft)
+        Button("방금 본 \(viewed)로 변경") { model.chooseNewTaskProject(choice, useViewed: true) }
+            .help(choice.viewed)
     }
 
     private func taskHeader(_ task: AgentTask, run: AgentRun) -> some View {
@@ -361,11 +449,13 @@ struct TaskWorkspaceView: View {
                 HStack {
                     Text("구현 → 다른 에이전트 검토").font(.headline)
                     Spacer()
-                    Button("\(target.title)로 검토") { Task { await model.startReview() } }
+                    Button(model.usesRuntime ? "\(target.title)로 검토" : "\(target.title)에 보낼 검토 내용 확인") {
+                        Task { await model.startReview() }
+                    }
                         .buttonStyle(.borderedProminent)
                         .disabled(handoffBlockReason(run) != nil)
                 }
-                Text("이 작업의 목표·저장된 출력·현재 Git 변경을 \(target.title)에 자동 전달합니다. 검토는 읽기 전용이며 테스트 실행은 별도 확인이 필요합니다.")
+                Text(model.usesRuntime ? "이 작업의 목표·저장된 출력·현재 Git 변경을 \(target.title)에 전달합니다." : "검토는 읽기 전용입니다. 보낼 내용을 확인한 뒤 전송하세요.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let reason = handoffBlockReason(run) {
@@ -426,10 +516,13 @@ struct TaskWorkspaceView: View {
                 TextField("현재 변경을 확인한 뒤 이어갈 요청을 입력하세요", text: $model.followUp, axis: .vertical)
                     .lineLimit(2...5).textFieldStyle(.roundedBorder)
                     .accessibilityLabel("재개 요청")
-                Button("같은 세션 재개") { Task { await model.resumeSelected() } }
+                Button("같은 \(run.provider.title) 세션에서 이어가기") { Task { await model.resumeSelected() } }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.canStart || blockedReason != nil || run.sessionID == nil || model.followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("재개 요청을 입력한 뒤 ⌘Return으로 같은 세션에서 이어갑니다.")
             }.disabled(model.hasActiveRun)
+            Text("⌘Return으로 같은 세션에서 이어가기").font(.caption).foregroundStyle(.secondary)
             if let reason = blockedReason {
                 Text(reason).font(.caption).foregroundStyle(.secondary)
             } else if run.sessionID == nil {
@@ -457,6 +550,45 @@ struct TaskWorkspaceView: View {
             return "Claude 검토 응답을 직접 확인하고 위 확인란을 선택하세요."
         }
         return nil
+    }
+}
+
+private struct ReviewHandoffSheet: View {
+    @ObservedObject var model: AgentWorkspaceModel
+
+    var body: some View {
+        if let preview = model.reviewPreview {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("\(preview.recipient.title)에 보낼 검토 요청").font(.title2.bold())
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if model.reviewPreviewChanged {
+                            Label("검토 근거가 바뀌었습니다. 갱신된 내용을 확인하고 다시 보내세요.", systemImage: "arrow.clockwise")
+                        }
+                        LabeledContent("프로젝트", value: preview.workspace)
+                        LabeledContent("원본 실행", value: "\(preview.sourceProvider.title) · \(preview.context.sourceRunID.uuidString)")
+                        Text(preview.goal).font(.headline)
+                        Text(preview.context.sourceResponseHash == nil
+                            ? "목표, 저장된 실행 로그, 현재 Git 상태와 변경 발췌를 전달합니다."
+                            : "목표, 저장된 응답, 현재 Git 상태와 변경 발췌를 전달합니다.")
+                        Text(preview.context.truncated ? "길이 제한으로 일부 내용이 생략됐습니다." : "요청문 길이 제한에 따른 생략은 없습니다.")
+                        Text("Git 발췌에는 제외 목록에 있는 인증·환경 설정 파일의 본문이 빠집니다. 추가 지시와 확인된 경험 참조가 있으면 요청문에 포함됩니다.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        DisclosureGroup("실제 요청문 전체 보기") {
+                            Text(verbatim: preview.context.prompt).font(.body.monospaced())
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    if model.checkingReview { ProgressView("현재 근거 확인 중").controlSize(.small) }
+                    Spacer()
+                    Button("취소") { model.cancelReviewPreview() }.keyboardShortcut(.cancelAction)
+                    Button("\(preview.recipient.title)로 검토 보내기") { Task { await model.sendReview(preview.id) } }
+                        .buttonStyle(.borderedProminent).disabled(model.checkingReview)
+                }
+            }.padding(20).frame(minWidth: 580, idealWidth: 680, minHeight: 380, idealHeight: 520)
+        }
     }
 }
 

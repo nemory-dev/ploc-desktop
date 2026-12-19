@@ -127,8 +127,30 @@ public final class OwnedProcess: @unchecked Sendable {
     static func prepareRegistered(launcher: URL, executable: URL, arguments: [String] = [], directory: URL,
                                   registration: RuntimeLocalRegistration, gateTimeoutMilliseconds: Int32 = 5000,
                                   environmentSource: [String: String] = ProcessInfo.processInfo.environment) throws -> OwnedProcess {
+        try prepareLocal(launcher: launcher, executable: executable, arguments: arguments, directory: directory,
+            registration: registration, gateTimeoutMilliseconds: gateTimeoutMilliseconds,
+            environmentSource: environmentSource, workflowGit: false)
+    }
+
+    /// Fixed Git argv is constructed by the integration journal, never supplied by provider output.
+    static func prepareWorkflowGit(launcher: URL, executable identity: RuntimeFileIdentity, arguments: [String], directory: URL) throws -> OwnedProcess {
+        _ = try validateSyntheticRoot(directory)
+        try identity.validate(directory: false)
+        let executable = URL(fileURLWithPath: identity.path)
+        let registration = try RuntimeLocalRegistration(repository: .capture(directory, directory: true, privateDirectory: true),
+            executable: .capture(executable, directory: false), launcher: .capture(launcher, directory: false), toolPaths: [:])
+        return try prepareLocal(launcher: launcher, executable: executable, arguments: WorkflowGit.options + arguments,
+            directory: directory, registration: registration, gateTimeoutMilliseconds: 5000,
+            environmentSource: [:], workflowGit: true)
+    }
+
+    private static func prepareLocal(launcher: URL, executable: URL, arguments: [String], directory: URL,
+                                     registration: RuntimeLocalRegistration, gateTimeoutMilliseconds: Int32,
+                                     environmentSource: [String: String], workflowGit: Bool) throws -> OwnedProcess {
         try CommandExecutionPolicy.validateCLI(launcher)
-        try CommandExecutionPolicy.validate(executable: executable, arguments: arguments)
+        if workflowGit {
+            try CommandExecutionPolicy.validate(executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: arguments, allowsSystemUtility: true)
+        } else { try CommandExecutionPolicy.validate(executable: executable, arguments: arguments) }
         guard launcher.path == registration.launcher.path, executable.path == registration.executable.path,
               directory.path == registration.repository.path, gateTimeoutMilliseconds > 0, gateTimeoutMilliseconds <= 5000,
               !arguments.contains(where: { $0.utf8.contains(0) }) else { throw RuntimeFailure.invalidScope }
@@ -149,8 +171,9 @@ public final class OwnedProcess: @unchecked Sendable {
         try string(executable.path, into: &manifest.executable)
         try string(launcher.path, into: &manifest.launcher)
         try string("--stdio-registered", into: &manifest.mode)
-        let environment = try RuntimeLaunchEnvironment.registered(source: environmentSource, directory: directory.path,
-            toolPaths: registration.toolPaths).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let values = workflowGit ? WorkflowGit.environment : try RuntimeLaunchEnvironment.registered(
+            source: environmentSource, directory: directory.path, toolPaths: registration.toolPaths)
+        let environment = values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
         var process = ploc_process()
         let code = withCStrings(arguments) { argv in
             withCStrings(environment) { env in
@@ -214,6 +237,14 @@ public final class OwnedProcess: @unchecked Sendable {
             if count < 0, [EAGAIN, EWOULDBLOCK, EINTR].contains(errno) { return 0 }
             guard count >= 0 else { throw RuntimeFailure.connectionLost }
             return count
+        }
+    }
+
+    /// EOF after one bounded print request. This does not close output or relinquish child ownership.
+    func finishProviderInput() throws {
+        try lock.withLock {
+            guard !closed, sentGO, !collecting, process.input_fd >= 0 else { throw RuntimeFailure.connectionLost }
+            Darwin.close(process.input_fd); process.input_fd = -1
         }
     }
 
@@ -283,25 +314,26 @@ public final class OwnedProcess: @unchecked Sendable {
         collecting = true
     }
 
-    private func collectStep(stdout: inout Data, stderr: inout Data, truncated: inout Bool) throws -> Int32? {
+    private func collectStep(stdout: inout Data, stderr: inout Data, truncated: inout Bool, limit: Int = 1_048_576) throws -> Int32? {
         lock.lock(); defer { lock.unlock() }
         guard !closed else { throw AgentRuntimeError.message("프로세스 소유권이 닫혔습니다.") }
-        try drain(process.output_fd, into: &stdout, truncated: &truncated)
-        try drain(process.error_fd, into: &stderr, truncated: &truncated)
+        try drain(process.output_fd, into: &stdout, truncated: &truncated, limit: limit)
+        try drain(process.error_fd, into: &stderr, truncated: &truncated, limit: limit)
         var status: Int32 = 0
         let result = waitpid(identity.pid, &status, WNOHANG)
         if result == 0 || (result < 0 && errno == EINTR) { return nil }
         guard result == identity.pid else { throw AgentRuntimeError.message("자식 종료 상태를 수거하지 못했습니다.") }
         reaped = true
-        try drain(process.output_fd, into: &stdout, truncated: &truncated)
-        try drain(process.error_fd, into: &stderr, truncated: &truncated)
+        providerExitStatus = ploc_exit_code(status)
+        try drain(process.output_fd, into: &stdout, truncated: &truncated, limit: limit)
+        try drain(process.error_fd, into: &stderr, truncated: &truncated, limit: limit)
         guard kill(-identity.pgid, 0) != 0 && errno == ESRCH else {
             throw AgentRuntimeError.message("그룹에 남은 프로세스가 있습니다. 완료로 간주하지 않습니다.")
         }
         return ploc_exit_code(status)
     }
 
-    private func drain(_ fd: Int32, into output: inout Data, truncated: inout Bool) throws {
+    private func drain(_ fd: Int32, into output: inout Data, truncated: inout Bool, limit: Int = 1_048_576) throws {
         guard fd >= 0 else { return }
         var bytes = [UInt8](repeating: 0, count: 16_384)
         // Bound each iteration as well as retained bytes, so a producer cannot starve timeout/cancel.
@@ -310,10 +342,56 @@ public final class OwnedProcess: @unchecked Sendable {
             if count == 0 || (count < 0 && [EAGAIN, EWOULDBLOCK, EIO].contains(errno)) { return }
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { throw AgentRuntimeError.message("합성 출력 읽기에 실패했습니다.") }
-            let retained = min(count, max(0, 1_048_576 - output.count))
+            let retained = min(count, max(0, limit - output.count))
             output.append(contentsOf: bytes.prefix(retained))
             if retained != count { truncated = true }
         }
+    }
+
+    /// Validation retains partial output on cancellation/timeout. Cleanup runs in an
+    /// uncancelled task and never signals a restored PID or a reaped process group.
+    func collectValidation(deadline: ContinuousClock.Instant, cancellation: WorkflowValidationCancellation,
+                           validateCurrent: (@Sendable () throws -> Void)? = nil) async -> WorkflowValidationCapture {
+        await Task.detached {
+            var result = WorkflowValidationCapture()
+            defer { self.close() }
+            do {
+                try self.beginCollection()
+                var stopDeadline: ContinuousClock.Instant?
+                var nextCurrentCheck = ContinuousClock.now
+                while true {
+                    if stopDeadline == nil, let validateCurrent, ContinuousClock.now >= nextCurrentCheck {
+                        do { try validateCurrent() }
+                        catch {
+                            result.failure = "검증 대상 단계가 더 이상 현재 실행이 아니거나 현재성을 확인할 수 없습니다."
+                            _ = self.signalOwned(SIGKILL)
+                            stopDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+                        }
+                        nextCurrentCheck = ContinuousClock.now.advanced(by: .milliseconds(100))
+                    }
+                    if stopDeadline == nil, cancellation.cancelled || ContinuousClock.now >= deadline {
+                        result.cancelled = cancellation.cancelled
+                        result.timedOut = !result.cancelled
+                        _ = self.signalOwned(SIGKILL)
+                        stopDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+                    }
+                    if let exit = try self.collectStep(stdout: &result.stdout, stderr: &result.stderr,
+                                                      truncated: &result.truncated, limit: 16_384) {
+                        result.exitCode = exit; result.terminationConfirmed = true
+                        return result
+                    }
+                    if let stopDeadline, ContinuousClock.now >= stopDeadline {
+                        result.failure = "소유 프로세스 그룹의 종료를 확인하지 못했습니다."
+                        return result
+                    }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+            } catch {
+                result.exitCode = self.lock.withLock { self.providerExitStatus }
+                result.failure = "출력 수집 또는 소유 프로세스 그룹 종료 확인에 실패했습니다."
+                return result
+            }
+        }.value
     }
 
     /// Only this instance's unreaped, identity-matching child group may be signalled.

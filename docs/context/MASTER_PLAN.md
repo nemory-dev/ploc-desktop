@@ -1,8 +1,706 @@
 # Master Plan — ploc-desktop
 
-> Last Updated: 2026-11-27
+> Last Updated: 2026-12-16
 
 ## Current State
+
+### Desktop P1 · 새 작업의 폴더와 CLI 확인 (2026-12-14)
+
+[첫 작업 입력 검사](../desktop-p1-1-baseline.md#new-task-setup-p1)를 적용했다. 잘못된 경로를 고쳐도 이전 오류가 남고 CLI가 없으면 실행 전에 실패 작업 1건을 저장하던 문제를 재현했다. 릴리스 `2a8f00b4bd82`에서 잘못된 입력·권한 거부·폴더 및 CLI 이동 때 작업 0건, 복구 후 직접 제출 때 원래 목표로 정확히 1건을 확인했다. 관련 시험 58개, 릴리스 빌드·서명 검증이 통과했다.
+
+Workflow 99개 추가 결합 시험은 98개 통과, [관측 반복 시험](../../tests/PlocRuntimeTests/WorkflowObservationTests.swift#L76) 1개 실패다. 동일 기준 단독 실행은 0.430초에 통과했다. [이전 공유 4초 문제](../workflow-mvp-validation.md#L794)와 같은 양상이지만 원인은 미확정이다. 시험 시간 제한과 Workflow 코드는 이번 P1에서 바꾸지 않았다.
+
+### Desktop 앱 셸 통일 S1 · 구현, 회귀 미통과 (2026-12-16)
+
+[공통 셸과 실측](../desktop-shell-design.md#s1-실측-2026-12-16)에 작업·기록 목록을 옮겼다. 1100/1320×860pt 네이티브 측정 10건에서 첫 행·툴바 좌표 차이 0pt, 폭 260pt, 접기·펴기와 기록 하단 배치를 확인했다. 최종 작업 3개·Workflow 4개 네이티브 회귀, 릴리스 3제품 빌드·서명과 diff 검사를 통과했다. 전체 Swift 1,274개에서 441 issues, Desktop 직렬 266개에서 병렬 모델 2개 실패가 남았다. [제약과 재현](backlog.md)을 확인한 뒤 S2에서 Workflow 목록·포커스를 다룬다. S2–S5는 미구현이다.
+
+### Desktop P0 두 건 · 구현 및 검증 완료 (2026-12-14)
+
+1. [Workflow 중단](../desktop-ui-ux-review-plan.md#workflow-stop-p0) 시 마지막 슬롯 해소와 함께 결과가 없는 실행 중 시도를 미확정으로 저장한다. 중단 뒤 늦은 결과 저장과 답변을 막고 이력 조회를 유지한다. 격리 릴리스 앱에서 중단·재개방 후 성공 1건, 미확정 2건, 종료 확인과 슬롯 반환 각 3건, 중복 제출 0건을 대조했다. 관련 시험 99개 통과.
+2. [일반 새 작업](../desktop-p1-1-baseline.md#new-task-project-p0)에서 동명 폴더를 구별하고 작성 폴더와 방금 본 프로젝트가 다르면 실행 전 사용자가 대상을 정한다. 릴리스 앱과 모의 CLI로 같은 세션 재개, 유지·변경·직접 입력, 이동된 폴더 차단을 확인했다. 관련 시험 42개 통과.
+
+각 건에 대해 별도로 Claude의 합성 요약 검토를 받아 중단 대기 중 재시작과 기한 경계, Git 루트 변경과 단축키 실행을 검증했다. 최종 앱·서비스·런처 빌드와 서명 검증이 통과했다. 과거 종료 보류의 원인, 참가자 실측·VoiceOver 등은 [후속 항목](backlog.md)에 남겼다.
+
+### Desktop P0 두 건 · 새 세션 구현 요청 원문 및 인계 당시 조건 (2026-12-14)
+
+사용자가 [평가 §3 P0](../desktop-ux-assessment.md#3-개선-우선순위와-검증-기준) 두 건을 순서대로 수정하도록 요청했다. “새 세션에서 P0 두 가지부터 순서대로 수정해줘. Workflow 중단 후 상태 불일치 원인을 먼저 파악해서 해결하고, 새 작업의 프로젝트 오선택 방지도 반영해줘. 각 작업마다 실제 앱과 회귀 테스트로 검증하고 Claude 피드백까지 받아줘.” 결과는 위에 기록했다.
+
+- 1번째 재현은 [합성 앱 준비](../desktop-ui-ux-review-plan.md#p1-return-results)와 [직전 관찰](../desktop-ui-ux-review-plan.md#workflow-keyboard-fix)을 참고한다. 가을 작업 첫 합성 질문에 `fixture-answer`를 한 번 보내고 후속 실행을 중단한 뒤 저장된 작업·시도·명령 근거와 재개방을 대조한다. 당시에 사용한 합성 manifest는 로컬 `.build/desktop-1213-{return,final}.json`이며 남아 있다면 과거 증거로만 조회한다. 기존 포커스 수정을 보존한다.
+- 2번째 재현은 [봄·가을 동명 폴더와 모의 CLI](../desktop-p1-1-baseline.md)를 사용한다. 가을이 선택된 재실행 화면에서 봄을 열고 재개한 뒤 새 작업 기본 폴더가 가을이었던 조건이다. 기존 작성 폴더·제공자 유지 의도와 사용자의 명시적 선택, 실제 실행 경로, ⌘Return, 같은 작업 재개를 함께 검증한다.
+- 기존 미커밋 작업과 개인 자료를 보존한다. Claude에는 도구·MCP·프로젝트 지침 첨부 없이 공유 가능한 합성 요약만 전달한다. 참가자 실측은 보류하며 Git 커밋·푸시·PR·배포는 요청되지 않았다.
+
+### Desktop 키보드 복귀와 사용자 경험 평가 (2026-12-13)
+
+- [Workflow 원문·답변·복귀](../desktop-ui-ux-review-plan.md#workflow-keyboard-fix)를 수정했다. 릴리스 `44e404cf0924`의 새 합성 요청에서 Escape·닫기 뒤 원문, 답변 뒤 복귀 링크, Space 한 번 뒤 봄 상세 버튼과 재진입을 확인했다. 검색어 유지·같은 요청 영수증 1건을 대조했다. 관련 42개와 별도 검색·경험 8개 시험, 앱·서비스·런처 빌드와 strict 서명 검증이 통과했다. Claude는 합성 요약 두 건을 검토했다.
+- [신규·재방문 UX 평가](../desktop-ux-assessment.md)는 제안이다. 후속 우선순위는 합성 중단 후 단계 결과와 실행 관측의 불일치 조사, 다른 작업 열람 후 새 작업의 기본 폴더 식별이다. 실제 오실행이나 중단 오류 원인은 확정하지 않았다. 참가자 실측은 보류하며 VoiceOver·전체 키보드 접근별 검증은 남았다.
+
+### Desktop UI/UX 새 세션 요청 (2026-12-13)
+
+아래 포커스 결함부터 수정하고 실제 키보드 동작·네이티브 회귀·Claude 피드백으로 검증한다. 이어 현재 앱을 처음 쓰는 사람과 다시 쓰는 사람의 관점에서 평가한다. 실제 화면과 흐름에 근거해 강점·개선 우선순위·서비스 정체성·차별화 가설을 정리한다. 참가자 실측은 보류하며 평가에서 나온 추가 UI 변경은 제안으로 남긴다.
+
+### Desktop UI/UX 다음 세션 (2026-12-12)
+
+- 일반 작업 상세의 740pt 고정 최소 높이와 하단 잘림을 재현하고, 상세 전체 스크롤·최소 높이 440pt·재개 ⌘Return을 적용했다. 릴리스 앱 `916fa73d5a81`의 1100×740/860pt에서 휠 가시성·키보드 재개와 각각 새 작업0/실행1·원래 작업/세션 연결을 확인했다. 휠 없는 추가 재개와 600pt 새 작업 폼도 대조했다. 관련15 tests와 최종 네이티브2 tests(일부 중복), 릴리스3제품/strict서명이 통과했다. [검증·Claude 반영·한계](../desktop-p1-1-baseline.md#small-window-resume-fix)
+- 다음 구현은 **Workflow 원문 닫기·답변 뒤 실제 포커스 결함 수정**이다. 새 합성 요청에서도 의도와 다른 검색칸이 입력을 받았다. 직접 복귀 버튼을 누른 뒤 원래 작업 선택·상세는 복원됐으나 복귀 후 키보드 포커스는 미측정이다. 요청 버전 미고정이며 Workflow16 tests와 기존 원문 네이티브1 test 통과를 실제 포커스 성공으로 해석하지 않는다. VoiceOver는 ⌘F5 뒤 미실행·시스템 설정 CUA 장애로 실제 발화 측정0건이다. [새 실기·Claude 반영·종료 제한·후속](../desktop-ui-ux-review-plan.md#p1-focus-live)
+- 참가자 실측은 계속 보류한다. 작업 단위별 Claude 피드백은 합성 요약으로만 받고, 기본 글자/모의 Codex의 이번 결과를 Claude 터미널·긴 내용·전체 키보드 접근/VoiceOver까지 확대하지 않는다. 기존 미커밋·개인 자료와 [좌측 탐색 항목의 직전 변경](../desktop-ui-ux-review-plan.md#workspace-sidebar)을 보존한다.
+
+### Desktop UI/UX P0, P1-1 실측과 P1-2 복귀 (2026-12-10)
+
+- Workflow 최초 열기의 미등록·조회 중·정상·부분/전체 실패를 구분했다. 두 프로젝트의 빈 합성 저장소에서 첫 작업 버튼 한 번으로 목표 입력에 도달했다. 일반 작업의 교차 검토는 최종 전송 전에 수신자와 실제 요청문을 표시하며, 근거가 달라지면 다시 확인한다.
+- 관련 합성 회귀 96개를 통과했다. 별도 네이티브 SwiftUI 테스트 창에서 미등록 복귀 버튼·첫 작업 작성·검토 요청문 펼치기·Git 변경 후 재확인·취소를 확인했다. P1은 신규·재방문 참가자의 기준선, P2는 전체 작성 경로 관찰이 남았다. 검증 범위와 재현 절차는 [UI/UX 계획 §5·§7](../desktop-ui-ux-review-plan.md#p0-results)을 따른다.
+- P1-1은 [신규 첫 작업·재방문 재개 과제와 관찰 기록표](../desktop-p1-1-baseline.md)를 준비했다. 일반 앱 창에서 로컬 모의 Codex·Claude로 각각 시작과 재개를 직접 수행했다. 재개는 두 경우 모두 원래 작업·세션에 실행 1개만 추가됐다. 참가자의 시간·도움 요청·대상 이해도는 실측 대기다.
+- 일반 앱에서 창 크기 6가지를 확인했다. 종료된 Codex 작업의 재개 입력칸과 버튼은 높이 740pt에서 잘렸고 860pt에서 보였다. VoiceOver 실기 중 Mac 잠금이 확인돼 실제 낭독과 작은 창의 키보드·스크롤 도달 여부는 확인을 기다린다. [창 크기별 관찰](../desktop-p1-1-baseline.md#창-크기와-voiceover-점검-2026-12-10)
+- P1-2에서는 받은 요청, 요청 소유 작업, 원래 보던 작업 사이의 복귀를 연결했다. 두 작업의 합성 저장소에서 로컬 모의 제공자의 질문에 응답하고 원래 작업·상세를 복원했다. 관련 회귀 65개와 네이티브 원문 회귀 1개, 릴리스 빌드·서명을 확인했다. [구현·시험별 근거와 실기 재현](../desktop-ui-ux-review-plan.md#p1-return-results)
+- 12월 11일 잠금 해제 후 릴리스 앱 실기에서 1100×740pt는 휠로 재개 버튼이 보이지 않았고, 일반 Tab은 740·860pt 두 높이 모두 목록과 입력칸 사이를 순환했다. Workflow 원문을 닫거나 답변을 보낸 뒤 실제 키 입력은 검색칸이 받았고, 복귀 버튼을 직접 누르면 원래 작업이 열렸다. VoiceOver는 시스템 설정 스위치의 화면 조작 오류로 실제 발화가 미측정이다. [창 높이 대조](../desktop-p1-1-baseline.md#small-window-keyboard) · [원문·답변 포커스](../desktop-ui-ux-review-plan.md#p1-focus-live)
+
+- 12월 11일 좌측 상단 영역 전환과 검색·프로젝트 등 탐색 항목을 정리했다. 릴리스 앱에서 1320·1100pt 전환, 검색 입력 포커스, 합성 프로젝트 선택, Workflow 사이드바의 선택 상태를 확인했다. [탐색 항목별 검증](../desktop-ui-ux-review-plan.md#workspace-sidebar)
+
+### Workflow P8-B21 작성 연결 구현·네이티브 잠금 대기 (2026-12-09)
+
+- 선택 draft의 등록 프로젝트/base/canonical 명령 해시 조회, 명시 기준 채택, 계획 호출 없는 B 초안 저장을 연결했다. 수동 초안의 base는 아직 고정되지 않은 현재 관측값임을 구분한다. 조회는 실행 자원/호출/측정을 만들지 않으며, 기존 scope 불일치·다른 작업/늦은 응답을 거절한다.
+- 두 프로젝트의 문서/두 gate·분기/합류·성공/실패 E2E·P7 설정을 가진 별도 빈 시작 fixture를 추가했다. 기존 완료 자료는 복사하지 않았고 두 번 재개방에서 작업/호출/측정/회고0을 확인했다. README에 직접 입력·의존·평가/반영·선택 P7/export 절차를 적었다.
+- 관련46 tests와 최종13 tests, release3제품/앱·helper strict서명이 통과했다. 최종 증분 시험/빌드는 warning0이며 앞선 전체 재컴파일의 기존 시험 경고는 별도다. [validation §71](../workflow-mvp-validation.md)과 `.build/workflow-mvp-p8b21-20261209/`가 정본이다.
+- 새 임시 storage/config를 명시해 앱을 열었으나 CUA에서 Mac 잠금이 확인돼 실제 화면 조작은 시작하지 못했다. 사용자 해제 응답을 기다린다. 전체 native 작성·실행된 A/B·기존 미확인 조건의 완료가 아니다. 남은 공간 약849MiB이며 기존 파일/캐시는 삭제하지 않았다.
+
+### Workflow P8-B20 네이티브 진입 수정·부분 작성 검증 (2026-12-09)
+
+- Mac 해제 뒤 실제 앱의 동일 경로 URL directory hint 차이로 인한 invalidBinding을 재현/수정했다. canonical 로컬 경로·원래 등록 검사는 유지하고 잘못된 경로/URL은 거절한다. 새 실패1개/2조건→통과와 관련20 tests/35.266초, 수정 앱의 실제 진입을 확인했다.
+- 실제 화면에서 새 작업 목표/계획 검토·명시 승인·구현 성공, 수동 draft 저장, 전체 회고 입력 거절→명시1/29 선택·6615바이트 P7 초안, 미완료 보관 거절을 확인했다. 실행 중 조회 잠금 오류는 종료 후 재조회로 회복했다. §69와 별도로 [validation §70](../workflow-mvp-validation.md) 및 `.build/workflow-mvp-p8b20-20261209/`가 정본이다.
+- 사전 등록의 base/명령 digest 조회, B 미실행 작업 생성, 전체 네이티브용 fixture가 여전히 연결되지 않았다. 전체 작성 UX 완료가 아니다. 다음은 이 세 연결을 최소 보완한 뒤 수동 지시문/의존·두 gate·평가/반영·P7/export를 실제 화면으로 이어가는 것이다. 기존 승인·한도·scope/원문·외부/비용/Git 경계는 유지한다.
+
+### Workflow P8-B20 작성 UX 착수 — Mac 잠금 해제 대기 (2026-12-08)
+
+- 실제 앱 접근을 시도했으나 Mac 잠금으로 화면 확인이 막혔다. 사용자에게 수동 해제를 요청했고 네이티브 검증은 진행하지 못했다. 전체 작성 UX 완료가 아니다.
+- 코드로 확인한 계획 검토 “승인 미제공” 안내를 실제 상세 조회·사람 결정·후속 의존 선택 경로로 정정했다. README의 같은 모순과 B19 검증 범위도 갱신했다. 관련 화면 모델/합성 API14 tests와 새 작업 시작 fixture1 test가 통과했다. 릴리스3제품과 앱/helper strict서명도 통과했다. 정본은 [validation §69](../workflow-mvp-validation.md)와 `.build/workflow-mvp-p8b20-20261208/`다.
+- 수동 A 사전 등록의 base/등록 명령 SHA-256 조회가 화면에 연결되지 않은 점을 코드에서 확인했다. 조회 연결·실제 화면 재현은 남았다. Mac 해제 뒤 임시 fixture로 계획·지시문·의존·검토/승인·반영·회고/export와 실패 복구를 계속 확인한다. 기존 미커밋·HEAD/branch·외부/비용/Git 및 B19 경계를 유지한다.
+
+### Workflow P8-B19 원기록 보존·명시 회고 선택과 전체 생명주기 (2026-12-08)
+
+- 큰 회고를 원기록 교체 없이 처리한다. 사람 지정 근거 ID를 요청에 저장하고 선택 원문·원래 issues·모든 미전달 ID/전체 개수·원기록 해시를 버전2 입력에 묶는다. nil은 기존 전체 입력/버전1/직렬화를 보존한다. 자동 선택/조용한 자르기/분할 호출·32KiB/metadata1MiB/600초 확대는 없다.
+- 선택하지 않은 본문 인용과 범위 문구 없는 초안을 거절한다. 화면은 빈 선택에서 시작하고 원문·패킷 크기·선택/미전달 범위를 보여 준다. 불확실한 저장 중 선택 변경/재전송을 막고 원래 저장 요청을 복원한다. 버전1 선언과 버전2 호출의 측정 불일치를 유지한다.
+- 두 프로젝트 전체 경로 **1 test/448.918초/exit0·실패/skip/warning0**에서 실제 수집한 큰 회고의 전체 입력 거절→명시 선택 P7 호출→성공 작업 보관/정산→로컬 공개 패키지/재개방을 확인했다. E2E 실패 작업은 회고 초안이 저장돼도 성공 보관/정산을 거절했다. 실제 두 P7 호출의 원래600초 전체가 기존 block 안에 들어가며 두 미실행 B 배정을 분모에 남긴다.
+- 이 결과는 **선택 범위 회고의 전체 생명주기**다. 전체 원기록을 모델이 읽은 회고, 두 프로젝트 동시 실행, 실행된 A/B 비교 또는 전체 작성 UX를 뜻하지 않는다. actual gate·configurationDigest=nil·실효 조건/전체 사람 시간·global human ledger·기존 간헐 실패/성능·외부/비용/Git 경계는 유지한다.
+- 최종 관련51 tests(중복 제거)와 릴리스3제품/앱·helper strict서명이 통과했다. 첫 재빌드의 기존 시험4개 파일 경고와 최종 증분 검증 warning0을 구분한다. 경로652→654·Sources/tests445개 hash·로컬 링크859·ctx/diff와 기존 파일/링크 보존을 확인했다. 실제 정본은 [validation §68](../workflow-mvp-validation.md), 입력 계약은 WORKFLOW-113·측정 계약 §5.18이다. 같은 checkout/단일 agent·기존 미커밋·파일/캐시·HEAD/branch를 보존했다.
+
+### Workflow P8-B18 수동 반영 범위·만료 복원과 전체 회고 한도 (2026-12-08)
+
+- 전체 합성 경로에서 드러난 수동 `src` 범위의 반영 조회 실패를 수정했다. 일반 반영과 기한 후 별도 최초 반영이 원래 수동 자원의 디렉터리 범위를 사용하며 bridge 범위 불일치는 거절한다. 기존 정확 파일 목록 경로와 후보 승인/검증·명시 반영 경계는 유지한다.
+- 만료된 수동 작업은 자동 계획 scope가 필요한 역사 복원으로 보내지 않는다. 원래 등록 base로만 재개방하며 새 계획/자원/호출을 만들지 않는다. 바뀐 base를 허용하거나 수동 새 구현 초안 전체를 지원했다고 해석하지 않는다.
+- 두 프로젝트의 계획 문서→앞쪽 Claude 검토→두 생산 분기→합류→전체 후보 검토·질문/명령 승인·반영 전 평가·재개방을 합성 호출로 연결했다. 첫 수정본은 실제 반영/E2E 후 전체 회고 기록 **139,827바이트·117근거**가 기존32KiB 입력 한도로 거절됐다. 작은 수작업 회고로 대체하지 않는다.
+- 최종 전체 크기 시험 **1개/409.874초/exit0**에서 두 프로젝트 E2E 성공/실패·후속 초안·회고 제출 전 거절·원기록 보존·미정산 공개 패키지/재개방을 확인했다. 새 반영/만료 집중 시험2개도 통과했다. **성공한 전체 P7 호출/보관/정산, 실행된 A/B 비교, 두 프로젝트 동시 실행, 전체 작성 UX는 아직 완료가 아니다.** 미실행 B 두 배정도 분모에 남긴다. 실제 시험/빌드·보존 결과는 [validation §67](../workflow-mvp-validation.md)이 정본이다.
+- P7 원래600초·32KiB/1MiB·configurationDigest=nil·actual gate 폐쇄·실효 조건/전체 사람 시간과 한도·기존 간헐 실패/성능·외부/비용/Git 경계를 유지한다. 같은 checkout/단일 agent·기존 미커밋/파일/캐시·HEAD/branch를 보존한다.
+- 최종 새3개 포함 관련19 tests와 릴리스3제품/앱·helper strict서명은 exit0·warning0다. 경로649→652·기존634파일/15링크 보존·삭제/허용 밖 변경0·Sources/tests443개 hash·문서 링크851/ctx/diff를 최종 대조한다. 공간은 약2.0GiB다. 최종 검사 후 이 채팅의 편집/시험/빌드를 종료하고 사전 허용된 같은 local/xhigh 새 채팅으로 큰 P7 입력 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 실제 결과와 미완료 범위는 §67이다.
+
+### Workflow P8-B17 앞쪽 계획 검토 결정·의존 전달 (2026-12-08)
+
+- `purpose=plan`인 검토 응답의 조회·명시 사람 결정·후속 의존 전달을 연결했다. 별도 `WorkflowStepResult.planReview`와 불변 plan-review artifact를 사용하며 코드 검증 결과나 후보 반영 권한으로 승격하지 않는다. 원래 입력/응답·scope/base·manifest/source·현재성·기한과 저장 중단의 원래 선택 계속을 대조한다.
+- 승인 근거를 사람이 선택한 다음 호출에만 전달한다. 자동 예약/제출은 하지 않으며 같은 base의 복수 검토도 고유 입력 ID를 사용한다. 완료된 export/참조가 누락되면 조회나 결정 재전송으로 재생성하지 않는다. 상세에서 원래 입력/응답·역사 결정을 보존 조회하고 후보 반영 동작과 구분한다. Workspace가 앞쪽 결정 task의 취소/닫기를 소유한다.
+- 최종 새10개 포함 집중 **51 tests/164.341초/exit0·실패/skip/warning0**다. 저장/재개방4경계·원본/base6변경·위조/취소·누락 export/ref·동일 base 복수 입력·단일 생산과 두 gate·기존 UI/그래프/직렬화를 포함한다. 기존 후보/산출물28개·수동 검토/UI21개·생산16개도 최종 통과했다. 생산16개 묶음/단독의 앞선 conflict는 prepare-1까지 진단했고 원인은 미확정이다. 진단을 제거한 원본 시험을 보존했으며 과거 경합 해결을 주장하지 않는다. 릴리스/보존 결과는 §66에 따로 기록한다.
+- 실제 검증/실패 진단 정본은 [validation §66](../workflow-mvp-validation.md), 계약은 WORKFLOW-111·측정 계약 §5.16/§8이다. 단일 생산과 두 검토 연결은 확인했으나 **두 프로젝트 전체 diamond·질문/승인·E2E 실패·재시작·P7 회고/export fixture와 전체 작성 UX 검증은 미완료**다. 계획 문서 생산까지 포함한 전체 작성 결합도 작은 시험으로 완료 처리하지 않는다.
+- 다음은 전체 fixture다. 고정 평가/검증은 반영 전, P7 원래600초 전체는 block 안이다. configurationDigest=nil·actual gate 폐쇄·실효 조건/전체 사람 시간/한도·§65 확대 실패/기존 미해결·외부/비용/Git 경계를 유지한다. 같은 checkout/단일 agent·기존 미커밋/파일/캐시·HEAD b042386/branch feat/codex-collection-probe를 보존한다.
+
+- 기본 release3제품/앱·helper strict서명은 exit0·warning0(앱140.28/service1.60/launcher0.07초)다. 경로646→649·기존631파일/15링크 보존·삭제/허용 밖 변경0·Sources/tests440개 hash·최종634파일/15링크·문서 링크889/ctx/diff를 확인했다. 공간은 약2.0~2.1GiB다. 최종 검사 뒤 편집/시험/빌드를 종료하고 사전 허용된 같은 local/xhigh 새 채팅으로 전체 fixture를 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 실제 결과/남은 범위/인계 정본은 §66이다.
+
+
+### Workflow P8-B16 수동 A Claude 계획·후보 검토 입력 준비 (2026-12-08)
+
+- 사람이 Claude 검토 종류·지시문을 고정하고 필수 packet 입력으로 전달한다. 앞쪽 계획은 별도 preparation/base·manifest binding이며 후보가 없다. 후보 검토는 원래 전체 producer·검증 선택/currentness·수동 디렉터리 scope export를 유지한다. 준비 응답 유실·취소/닫기·명시 계속·재개방/재전송 금지와 생산 확정 금지를 연결했다.
+- 새 계획 입력의 준비 후 실제 base 변경 재사용/제출 누락을 선행 실패로 재현하고 원래 Git 등록의 저장소 검사로 차단했다. 최종 새9개 포함 집중 **21 tests/95.423초/exit0**다. 기존 생산16개·런타임/문서33개도 통과했다. 확대92개는2실패·5issues, 후보23개는22통과/1실패이며 실패한 기존 mixed-artifact1개는 단독61.520초/exit0다. 동시 실행 경합/성능과 §57 해결을 주장하지 않는다. [validation §65](../workflow-mvp-validation.md)·WORKFLOW-110·측정 계약 §5.15가 실제 범위다.
+- **전체 작성 UX·앞쪽 gate는 미완료다.** 다음은 앞쪽 계획 검토 결과의 조회·사람 결정·후속 생산 의존 전달 → 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·P7 회고/export 전체 fixture다. 현재 상세/ReviewRouter/ReviewDecision은 후보 전용이며 후보 승인으로 대신하지 않는다. 고정 평가/검증은 반영 전, P7 원래600초 전체는 block 안이다.
+- configurationDigest=nil·actual gate 폐쇄·실효 조건/전체 사람 시간/한도·기존 미해결과 외부/비용/Git 경계를 유지한다. 기본 release3제품/앱·helper strict서명은 exit0·warning0(앱117.04/service1.63/launcher0.07초)다. 최종 시험에는 기존 unused-try 경고 표식8회가 있다.
+- 경로644→646·기존629파일/15링크 보존·삭제/허용 밖 변경0·Sources/tests437개 hash·최종631파일/15링크·문서 링크881/ctx/diff를 확인했다. 빌드 전후 여유 공간은 약2.1GiB다. 모든 미커밋과 HEAD b042386/branch feat/codex-collection-probe를 유지한다. 최종 확인 뒤 이 채팅은 편집/시험/빌드를 종료하고 사전 허용된 같은 local/xhigh 새 채팅에 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 실제 결과·남은 범위·인계 정본은 §65다.
+
+
+### Workflow P8-B15 수동 A 지시문·생산 호출 준비/명시 확정 (2026-12-08)
+
+- 사람 지정 Codex 호출의 지시문을 필수 packet 입력으로 보존하고, 원래 계획/문서 계약·선택한 의존 산출물과 묶어 준비한다. 호출별 미완료/준비 기록·같은 원문의 명시 계속·재개방 조회/재전송 금지를 연결했다. 등록 디렉터리 범위의 의존 export를 대조하고 기존 nil encoding·hash를 유지한다.
+- 수동 관측은 종료만 기록한다. 선택한 생산 호출 하나의 산출물 검증·확정을 별도 버튼으로 연결하고 원래 검증 선택·중복 실행 금지·취소/닫기·복구/기한을 유지한다. 다른 호출/다음 단계는 자동 진행하지 않으며 결과 존재를 성공으로 해석하지 않는다.
+- 새11개 포함 관련 **73 tests/100.541초/exit0·실패/skip/warning0**다. 기존 문서/산출물/후보·검증 복구·자동 계획 회귀를 포함한다. 선행 실패·수동 관측/확정 경계·디렉터리 scope 진단은 [validation §64](../workflow-mvp-validation.md)에 구분했다. WORKFLOW-109·측정 계약 §5.14가 현재 계약이다.
+- **전체 작성 UI는 미완료다.** 다음은 Claude 앞쪽 계획 검토와 전체 후보 검토 입력 작성/원래 binding·selection 연결 → 두 프로젝트 전체 diamond fixture다. 고정 평가/검증은 반영 전, P7 원래600초 전체는 block 안이다. configurationDigest=nil·actual gate·실효 조건/전체 사람 시간과 기존 미해결·외부/비용/Git 경계를 유지한다.
+
+- 기본 release3제품/앱·helper strict서명도 exit0·warning0(앱112.05/service1.53/launcher0.08초)다. 경로641→644·기존 일반626/링크15 보존·삭제/허용 밖 변경0·Sources/tests435개 hash·전체629파일/15링크·문서 링크873/ctx/diff를 확인했다. 빌드 전후 여유 공간은 약2.1GiB다. 최종 보존 검사 뒤 이 채팅은 편집/시험/빌드를 종료하고 사전 허용된 같은 local/xhigh 새 채팅에 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+
+### Workflow P8-B14 수동 A 실행 자원 준비·재개방 (2026-12-08)
+
+- 수동 A 실행 화면에서 사람 지정 계획의 문서 역할/검증 ID별 필수 섹션을 정하고 실행 자원을 명시 준비한다. 사전 배정/원래 base·계획·합성 등록 지침/경로/검증/문서 계약을 보존하고 자동 planning 승인·기존 명시 launch 등록과 분리했다. 재개방은 준비된 파일/등록만 대조해 bridge로 연다.
+- 미완료 준비는 원래 조건으로 명시 계속한다. 응답 유실·외래 응답·누락/손상 자원·조건 변경은 조용히 재생성/재제출하지 않는다. 재개방의 일시정지/revision 변경·작업/block 기한과 B13 화면 수명/재전송 금지를 유지한다. 자원 준비는 호출 예약·입력 전달·실행 성공이 아니다.
+- 새10개 포함 관련 **59 tests/37.697초/exit0·실패/skip/warning0**다. 최초 선행 실패·재개방 진단·metadata 검사 오류·시험 컴파일 실패는 [validation §63](../workflow-mvp-validation.md)에 구분했다. 해당 §63·WORKFLOW-108·측정 계약 §5.13이 정본이다.
+- **전체 작성 UI는 미완료다.** 다음은 prompt 편집·호출별 artifact/candidate preparation·계획 검토 입력/보완/회고 연결 뒤 두 프로젝트 전체 diamond fixture다. 고정 평가/검증은 반영 전이며 P7 원래600초 전체가 block 안에 들어와야 한다. 실효 조건/전체 사람 시간·configurationDigest=nil·actual gate·기존 미해결·외부/비용/Git 경계를 유지한다.
+- 기본 release3제품/앱·helper strict서명도 exit0·warning0이다(앱112.31초/service1.57초/launcher0.08초). 경로636→641·기존 일반621/링크15 보존·삭제/허용 밖 변경0·Sources/tests432개 hash·전체626파일/15링크·문서 링크866/ctx/diff를 확인했다. 여유 공간은 빌드 전후 약2.1GiB다. 최종 보존 확인 뒤 이 채팅은 편집/시험/빌드를 종료하며 사전 허용된 같은 local/xhigh 새 채팅에 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+
+### Workflow P8-B13 수동 A 예약·명시 입력 제출 UI (2026-12-08)
+
+- `성과 > 비교 측정 > 측정 등록·기록… > 수동 A 실행 조작…`에서 사람 선택 계획/단계·호출 UUID·의존 산출물을 기존 begin/reserve에 연결했다. 별도로 준비한 `WorkflowManualExecutionInput` 파일/붙여넣기를 대조·명시 제출하고 기존 질문/승인·복구·보완/회고 상세로 이동한다. 외래 응답·중복 클릭·응답 유실/취소·재개방은 원래 기록 재조회/재전송 금지를 유지한다.
+- **준비된 입력의 제출 UI까지이며, 초안→prompt 작성→필수 산출물/실행 resource 준비의 전체 편집 흐름은 미완료다.** 이를 다음으로 연결한 뒤 두 프로젝트 전체 diamond fixture를 진행한다. planner/scheduler/context 자동 선택으로 수동 A를 대체하지 않는다.
+- 새9개 포함 최종 집중 **54 tests/20.988초/exit0**와 새 입력 경로의 기존 정상/보완 Workspace **1 parameterized test(2조건)/259.793초/exit0**가 통과했다. 최종 두 로그의 실패/skip/warning0이다. 전체 fixture/native UI·actual/실효 조건·전체 사람 시간이나 §57 성능 문제의 해결을 주장하지 않는다. 선행 실패/컴파일 실패·릴리스/보존은 [validation §62](../workflow-mvp-validation.md)·WORKFLOW-107·측정 계약 §5.12를 따른다.
+- configurationDigest=nil·actual gate 폐쇄·P7 원래600초·기존 미해결·실제 전송/비용/외부/Git 경계를 유지한다. 모든 미커밋과 파일/캐시를 보존하며 같은 checkout/단일 agent로 작업했다. 검증한 단위 경계에서 사전 허용된 같은 local/xhigh 새 채팅에 남은 작성/준비 UI부터 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 최종 보존 확인 뒤 이 채팅은 편집/시험/빌드를 종료한다.
+- 기본 release3제품/앱·helper strict서명도 exit0·warning0이다(앱112.82초/service1.72초/launcher0.07초). 경로631→636·기존 제품3/시험1/문서7 수정+제품3/시험2 추가, 삭제/허용 밖 변경0·원래 링크15개·Git 대상 Sources/tests427개(전체439개) hash·문서 링크858/ctx/diff를 확인했다. 빌드 전후 여유 공간은 약2.2GiB이며 기존 파일/캐시를 삭제하거나 복제하지 않았다.
+
+### Workflow P8-B12 수동 A 사전 등록용 사람 지정 초안 UI (2026-12-08)
+
+- `성과 > 비교 측정 > 측정 등록·기록… > 수동 A 작업 초안 만들기…`에서 사람이 ID/목표·계획/단계·역할·의존·경로/검증을 정해 미실행 record로 저장한다. 일반 새 작업의 자동 planning 상태와 수동 begin의 `planning == nil` 경계를 유지한다. 합성 등록 범위·기존 DAG/저장 검증을 사용하며 provider를 호출하지 않는다.
+- 정확한 초기 record로 저장/재조회 응답을 대조한다. 다른 내용의 ID 재사용·외래 응답·중복 클릭을 막고 응답 유실·저장 후 취소/재조회 실패는 확인 전 쓰기를 차단한다. 화면 밖에서는 기존 계획/ID를 사람이 확인한다. [validation §61](../workflow-mvp-validation.md)·WORKFLOW-106·측정 계약 §5.11이 정본이다.
+- 새9개 포함 관련 **55 tests/21.265초/exit0·실패/skip/warning0**다. 초안→사전 배정→기존 begin/reserve→미제출 재개방을 포함한다. form의 diamond 변환과 이 예약 시험은 전체 실행 fixture/native UI 실측이 아니다. 선행 실패/컴파일 실패와 릴리스·보존은 §61에 구분한다.
+- 다음은 **begin/reserve/submit·prompt·의존 산출물·보완/회고 실행 조작 UI → 두 프로젝트 전체 fixture**다. 전체 P8·actual·실효 조건/전체 사람 시간은 미완료다. configurationDigest=nil·P7 원래600초·기존 미해결·실제 전송/비용/외부/Git 경계를 유지한다.
+- 기본 release3제품/앱·helper strict서명도 exit0·warning0이다(앱104.41초/service1.71초/launcher0.08초). 경로625→631·기존 제품2/문서7 수정+제품4/시험2 추가, 삭제/허용 밖 변경0·기존 링크15개·Sources/tests422개 hash·문서 링크850/ctx/diff를 보존했다. release 뒤 여유 공간은 약236MiB다. 검증한 단위 경계에서 사전 허용된 같은 local/xhigh 새 채팅에 후속을 전담 인계하며 최종 보존 확인 뒤 이 채팅은 편집/시험/빌드를 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+
+### Workflow P8-B11 사전 등록·계측 입력·고정 평가/정산 UI (2026-12-08)
+
+- `성과 > 비교 측정 > 측정 등록·기록…`에 초안 조건/A/B 순서·배정·고정 평가표 편집, immutable 사전 등록, block 시간 시작, 수동 계측 JSON/파일·원래 전체 호출·수기 구분, 고정 평가·검증/정산 조작을 연결했다. 요청 ID/revision/내용으로 저장 응답을 확인하고 불확실하면 재조회 전 새 쓰기를 막는다.
+- 후보 전환 시 이전 사람 평가가 남는 문제를 선행 실패로 재현해 비운다. 고정한 평가/검증은 반영 후에도 원래 파일을 재대조해 조회한다. 새 평가/검증은 기존 반영 전 경계이며 실행/반영 권한을 넓히지 않는다. [validation §60](../workflow-mvp-validation.md)·WORKFLOW-105·측정 계약 §5.10이 정본이다.
+- 최종 관련 **90 tests/271.695초/exit0·실패/skip/warning0**다. 초기34개/63개와 선행 실패·컴파일 실패는 §60에 따로 기록했다. 기본 release3제품/앱·helper strict서명도 exit0·warning0(앱104.66초/service1.74초/launcher0.07초)다. 전체 Swift/Python/native UI·actual 또는 §57 성능 문제 해결을 주장하지 않는다.
+- 다음은 **수동 A 실행 조작 UI → 두 프로젝트 전체 diamond fixture**다. 이번 수동 입력은 계측 기록이며 사람이 단계/계획/ID·prompt·의존 입력·보완/회고를 지정해 제출하는 UI는 아니다. 기존 정상/보완 두 producer·작은 회고 시험은 전체 fixture의 대체가 아니다.
+- 경로620→625·기존 제품2/시험1/문서7 수정+제품4/시험1 추가, 삭제/허용 밖 변경0·기존 링크15개 보존·Sources/tests416개 hash 고정·문서 링크843/ctx/diff/whitespace 통과다. 같은 checkout/단일 agent·미커밋·HEAD/branch를 유지하며 release 뒤 여유 공간은 약241MiB다. 최종 보존 확인 뒤 같은 local/xhigh 새 채팅에 후속을 전담 인계하고 이 채팅은 편집/시험/빌드를 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다. configurationDigest=nil·actual gate·P7 원래600초·기존 미해결과 외부/실제 전송/비용/Git·Mac 잠금 경계는 유지한다.
+
+### Workflow P8-B10 성과 조회·명시 export UI (2026-12-08)
+
+- `성과 > 사용 기록 / 비교 측정`을 기존 collector·사람 원장·study dataset/metric-v1·가명 package에 연결했다. 사용 기록의 프로젝트/기간은 마지막 계측 활동으로 고른 작업의 전체 기록이고 비교에는 필터를 적용하지 않는다. 사전 전체 배정/실패·미확인 분모·조건/평가표·paired 원자료/coverage·실효 조건 누락/불일치·빈 상태를 표시한다.
+- 내보내기 직전 화면의 dataset/study revision을 재대조하고 새 폴더에 기존7파일 allowlist를 저장한다. 원문/조건/경로/원래 ID는 제외한다. 여러 행의 사람 원장 경합과 역전 기간을 선행 실패로 재현해 차단했다. [validation §59](../workflow-mvp-validation.md)·WORKFLOW-104·측정 계약 §5.9가 정본이다.
+- 집중 **54 tests/11.485초/exit0**, 기존 회귀 **68 tests/93.643초/exit0**이며 최종 실패/skip0·warning0다. 기본 release3제품/앱·helper strict서명도 exit0·warning0(앱100.21초/service1.78초/launcher0.07초)다. 최초 sandbox 캐시/컴파일 실패·선행 실패·초기 기존 경고는 §59에 구분한다.
+- **전체 P8·전체 사람 시간·actual/실효 조건은 미완료**다. 다음은 study 사전 등록/조건·A/B 배정 편집·block 시작·수동 입력/import·고정 평가/정산 조작 UI → 두 프로젝트 전체 diamond fixture다. 이번은 읽기/명시 export이며 native UI 실측이 아니다. configurationDigest=nil·actual gate 폐쇄·P7 회고600초와 기존 미해결을 유지한다.
+- 경로617→620·기존 제품3/문서7 수정+제품2/시험1 추가, 삭제/허용 밖 변경0이며 최종source/test423개를 고정했다. release 뒤 여유 공간 약270MiB다. 같은 checkout/미커밋·HEAD/branch를 유지하고 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않았다. 구현·디버깅·집중/회귀/릴리스 검증을 마친 경계에서 사전 허용된 같은 local/xhigh 새 채팅에 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 이 채팅은 최종 보존 확인 뒤 파일 편집을 종료한다.
+
+### Workflow P8-B9 block 공통 시간·P7 중복 방지 (2026-12-07)
+
+- 사전 등록/시작한 block의 공통 타이머를 P7 원장·보정/재개방·작업 상세 UI에 연결했다. 공통 구간은 전용 작업/설정 합계에서 제외하고 block에 한 번 합산/전체 배정으로 동일 배분한다. 재시작·누락은 미확인이고 기한 후 정리 비용은 보존하며 accepted를 바꾸지 않는다.
+- 새 공통 시작의 optional 귀속 누락이 P7 시간으로 바뀌는 경로를 재현하고 entry digest/event 대조로 차단했다. legacy nil/key/hash·SQL/schema·공개 allowlist를 유지한다. [validation §58](../workflow-mvp-validation.md)·WORKFLOW-103·측정 계약 §5.8가 정본이다.
+- 집중 **58 tests/10.968초/exit0**와 기존 회귀 **84 tests/94.152초/exit0**다. 실패/skip0이며 집중 빌드의 기존 unused-try 경고 반복은 §58에 남긴다. 기존 회귀 warning0이고 기본 release3제품/앱·helper strict서명도 exit0·warning0다. §57의 병렬 타이밍 실패는 미해결이다.
+- **전체 P8·전체 사람 시간 coverage·실효 조건/actual 파일럿은 미완료**다. configurationDigest=nil·actual gate 폐쇄를 유지한다. 다음은 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export UI → 두 프로젝트 diamond·두 gate/질문/승인/E2E 실패/재시작/회고/export 전체 fixture다. metadata1MiB/global human ledger 정산 무효화 범위 등 기존 미해결은 유지한다.
+- 경로615→617·기존 제품5/시험1/문서6 수정+시험2 추가이며 고정 source/test408개를 확인했다. 여유 공간은 release 뒤 약305MiB다. 기존 미커밋·HEAD/branch를 유지하고 새 worktree/subagent/commit/push/PR/merge를 만들지 않았다. 여러 구현/검증을 마친 경계에서 사전 허용된 같은 local/xhigh 새 채팅으로 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 이 채팅은 최종 보존 확인 뒤 파일 편집을 종료한다.
+
+### Workflow P8-B8 수동 A 후보·보완·완료 회고 Workspace 결합 (2026-12-07)
+
+- 화면 polling 없는 수동 호출 관측·기한/취소/닫기와 사람이 선택한 보완 입력을 연결했다. 관측은 다음 단계/맥락/재시도를 선택하지 않는다. 완료 회고는 원래 P7 reader·600초 계약을 유지하고, 수동 block 안에 들어오지 않으면 예약 전에 거절한다.
+- 수동 전체 호출 import와 보관 후 정산에 원래 회고 usage/종료 근거를 포함한다. 정상/보완 후보의 고정 평가·명시 수용·합성 반영/E2E·완료 회고·정산·재개방을 합성 Workspace에서 확인했다. 보완 후 회고의 Set 직렬화/hash 오류는 기존 저장 순서를 보존하도록 수정했다. [validation §57](../workflow-mvp-validation.md)·WORKFLOW-102·측정 계약 §5.7가 정본이다.
+- 집중 **26 tests/263.290초/exit0**, 기존 회귀 **261 tests/139.055초/exit0**다. 추가66개는65통과/기존 보완 Workspace1실패·2issues/87.091초/exit1이며 해당 시험은 단독1개/84.281초/exit0다. 첫 확대327개/4실패·8issues와 재검증4개 통과도 §57에 보존한다. 기한/시험 대기를 늘리지 않았고 병렬 성능/타이밍은 미해결이다. 최종 위 로그는 warning0이다.
+- 전체 P8·실효 조건·전체 시간/예산·actual 파일럿은 미완료이며 configurationDigest=nil·actual gate 폐쇄를 유지한다. 다음은 block 공통 시간/보정·P7 중복 방지 → 성과 UI/명시 export → 두 프로젝트 전체 fixture다. 기존 미해결·개인 원문/외부/Git 경계는 유지한다.
+- 기본 release3제품/앱·helper strict서명 exit0·warning0이다. 경로612→615·기존 제품4/시험2/문서6 수정+시험3 추가, 삭제/허용 밖 변경0·기존 일반 파일585개/링크15개·고정 source/test406개를 보존했다. 문서782개 로컬 링크·ctx/diff/whitespace를 확인했고 여유 공간은 약280MiB다. 구현·원인 분석·검증이 누적된 경계에서 같은 local/xhigh 새 채팅으로 후속을 전담 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 이 채팅은 최종 보존 확인 뒤 편집을 종료한다.
+
+### Workflow P8-B7 수동 A 명시 호출·local usage import 기반 (2026-12-07)
+
+- 사람의 단계/의존 입력 선택을 기존 runtime·collector에 연결하고 수동 배정은 자동 planner/scheduler에서 제외한다. 기존 슬롯/소유·질문/승인·종료와 legacy nil/hash를 유지한다. 새 optional dispatch 귀속과 block 기한을 고정하며 재개방 호출을 다시 제출하지 않는다.
+- canonical local allowlist import는 원래 전체 호출과 대조하고 누락/중복/외래/변조를 거절한다. 수기는 별도 기록이며 원래 provider 숫자를 덮어쓰지 않는다. import·정산·accepted는 별도다. 산출물/검증 근거도 원래 gate를 요구한다. [validation §56](../workflow-mvp-validation.md)·WORKFLOW-101·측정 계약 §5.6가 정본이다.
+- 최종 관련 **260 tests/135.882초/exit0·실패/skip0·warning0**다(새16개+기존223개+스케줄러/계획 서비스/Workspace21개). 선행 실패·fixture 수정·첫 확대259개 중7개 대기 실패와 실제 수정은 §56에서 구분한다. 제품 기한/8초 시험 대기를 늘리지 않았고 새 수동 suite만 순차화했다. 릴리스/보존 결과도 §56을 따른다.
+- **전체 P8·수동 정상 개발/수용 전체 흐름·actual CLI/실효 조건·파일럿은 미완료**다. 다음은 수동 candidate/고정 평가·의존 산출물/보완·후보 검토·완료 회고 Workspace 결합, 이어 공통 타이머/P7 중복 방지 → 성과 UI/명시 export → 두 프로젝트 전체 fixture다. configurationDigest=nil·actual gate 폐쇄를 유지한다.
+- 기본 release3제품/앱·helper strict서명 exit0·warning0이다. 경로610→612·기존 source8/문서6 수정+source1/test1 추가, 삭제/허용 밖 변경0·기존 일반 파일581개/링크15개·고정 source/test415개를 보존했다. 문서775개 로컬 링크·ctx/diff/whitespace를 통과했고 릴리스 뒤 여유 공간은 약341MiB다. 수동 runtime의 지속 관측/기한 처리는 현재 호출자의 `snapshot/updates` polling을 전제로 하며 별도 수명/취소 검증도 다음 결합 범위다. 구현·검증을 마친 경계에서 같은 local/xhigh 새 채팅으로 인계하고 이 채팅은 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B6 실효 조건·예약 기한·회고 계약 (2026-12-07)
+
+- 별도 계획/회고 한도와 회고 지침을 optional 사전 조건으로 고정한다. 원래 호출 예약 기한을 binding/dispatch/call과 대조하고, Claude 합성 실효 모델을 원래 응답/usage source digest와 다시 비교한다. legacy encoding/hash·실행/기한/횟수·ContextManifest·SQL/schema·공개 숫자 allowlist를 유지한다.
+- 실효 effort·전체 한도 준수는 별도 미확인으로 표시한다. 요청값/Codex reportedModel·버전/예약 일치로 configurationDigest를 채우지 않는다. 손상 usage 숫자와 모델 근거를 구분하며 충돌/외래 응답은 모델 미확인이다. [validation §55](../workflow-mvp-validation.md)·WORKFLOW-100·측정 계약 §5.5가 정본이다.
+- 최종 **223 tests/124.095초/exit0·실패/skip0·warning0**다. 새9개+관련 Core9개+기존205개이며 Workspace5호출·legacy/명시 조건·정산/재개방/export 제외·원래 근거 변조·구형 binding 보존과 기존 승인/질문 경로를 포함한다. 릴리스·보존의 최종 결과는 §55를 따른다.
+- **전체 P8·actual CLI/실효 effort·전체 한도 준수·파일럿은 미완료**다. 다음은 수동 A collector/import → 공통 타이머/P7 중복 방지 → 성과 UI/명시 export → 두 프로젝트 전체 fixture다. 미확인 실효 조건은 그대로 남기고 합성 후속을 진행한다.
+
+- 기본 release3제품/앱·helper strict서명 exit0·warning0이다. 경로609→610·기존 source8/test3/문서6 수정+test1 추가, 삭제/허용 밖 변경0·기존 일반 파일577개/링크15개와 고정 source/test12개를 보존했다. 문서768개 로컬 링크·ctx/diff/whitespace도 통과했다. 릴리스 뒤 여유 공간 약362MiB다. 구현/원인 분석/검증을 마친 경계에서 같은 local/xhigh 새 채팅에 수동 A 후속을 인계하며 이 채팅은 최종 확인 뒤 파일 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B5 독립 CLI 버전 근거 (2026-12-07)
+
+- 명시 합성 `--version`을 별도 lease·기존 runtime journal/자식 추적 경계로 실행한다. 원래 응답/receipt/전체 이벤트·자식 종료가 맞을 때만 optional 등록/usage 근거를 남긴다. 재개방 자동 실행·소비한 ID 재사용·미확인 종료의 새 ID 우회를 차단했다. legacy nil/hash·원래 업무 상태·ContextManifest·SQL/schema·공개 숫자 allowlist를 유지한다.
+- 로컬 audit가 CLI 버전 누락/불일치를 구분한다. 새9개 포함 **205 tests/122.684초/exit0·실패/skip0·warning0**이며 전체 Workspace5호출·legacy/명시 조건·재개방/export 제외·취소/시간초과·저장 장애/변조와 기존 요청/승인 경로를 포함한다. [validation §54](../workflow-mvp-validation.md)·WORKFLOW-099가 정본이다.
+- **P8 전체·실효 조건·actual CLI/파일럿은 미완료**다. 다음은 실효 model/effort·전체 한도·별도 회고 지침 계약 → 수동 A collector/import → 공통 타이머/P7 중복 방지 → 성과 UI/명시 export → 두 프로젝트 전체 fixture다. 버전 banner·요청값·reportedModel·선언 hash로 configurationDigest를 채우지 않는다.
+- 기본 release3제품/앱·helper strict서명 exit0·warning0이다. 경로607→609·기존 source4/test3/문서6 수정+source1/test1 추가, 삭제/허용 밖 변경0·기존 일반 파일579개/링크15개·고정 source/test9개를 보존했다. 문서762개 로컬 링크·ctx/diff/whitespace를 확인했다. 릴리스 후 여유 공간 약390MiB다. 구현·원인 분석·회귀/릴리스/보존을 마친 경계에서 같은 local/xhigh 새 채팅에 후속을 인계하고 이 채팅은 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B4 명시 모델·effort 요청과 전달 관측 (2026-12-07)
+
+- optional 등록 요청을 Codex thread/turn RPC와 Claude 인자에 연결하고, 전체 요청 전달 뒤에만 usage에 남긴다. 전송 전 실패와 전달 뒤 거절을 구분한다. 원래 binding/runtime 재대조·재개방·legacy nil encoding/hash·Workspace 구현 등록 전달을 보강했다. 사전 선언을 관측으로 복사하지 않는다.
+- 로컬 audit가 요청 model/effort 누락·불일치를 구분한다. Codex reportedModel은 실효 모델이 아니며 독립 CLI 버전·실효 설정/한도·회고 지침 비교 계약은 남는다. **configurationDigest는 계속 nil, P8 전체 미완료**다. [validation §53](../workflow-mvp-validation.md)·WORKFLOW-098이 정본이다.
+- 새7개를 포함한 최종 **196 tests/116.585초/exit0·실패/skip0·warning0**다. Workspace 전체5호출·legacy/명시 조건·재개방/export 제외와 요청 거절 전후·변조·기존 Codex 승인/질문 경로를 확인했다. 기본 release3제품/앱·helper strict서명도 exit0·warning0이며 실제 결과는 §53을 따른다.
+- 다음은 독립 CLI 버전/실효 조건 → 수동 A collector/import → 공통 타이머/P7 중복 방지 → 성과 UI/명시 export → 두 프로젝트 전체 fixture다. 실제 전송/모델/비용·원래 업무 상태·원문/공개 export·Git 경계를 유지한다.
+- 경로605→607·삭제/허용 밖 변경0·기존 일반 파일570개/링크15개·고정 source/test16개와 문서757개 로컬 링크/ctx/diff를 확인했다. 릴리스 뒤 약421MiB다. 구현/검토/회귀·릴리스/보존 누적 경계에서 같은 local/xhigh 새 채팅으로 후속을 인계하며 이 채팅의 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B3 원래 호출 조건 근거·읽기 전용 대조 (2026-12-07)
+
+- 새 계획/실행/Claude 검토/회고 usage에 원래 등록 실행 파일 hash·전달 ContextManifest/지침 hash·version·검토 지점을 optional 근거로 저장한다. 조회 때 원래 binding과 다시 대조하며, legacy nil encoding/hash는 유지한다. 사전 선언을 실행 관측으로 복사하지 않는다.
+- `measurementConfigurationAudits`는 호출 전체를 남기고 알려진 실행 파일/지침/정책/Claude 모델 불일치와 누락/읽기 실패를 구분한다. Codex reportedModel은 실효 모델로 승격하지 않는다. 요청 모델·effort·CLI 버전은 아직 미수집이고 회고는 별도 고정 계약이므로 프로젝트 지침과의 동일성을 확정하지 않는다. **configurationDigest는 계속 nil, P8 전체 미완료**다.
+- 새7개를 포함한 관련 **144 tests/106.186초/exit0·실패/skip0·warning0**다. 원래 Workspace5호출·두 검토 지점·재개방·export 제외와 변조6종·legacy·취소/교차 trial 조회 경합을 확인했다. legacy 호출의 근거 누락이 이미 관측한 Claude 모델 불일치를 가리는 오류도 선행 실패 뒤 수정했다. [validation §52](../workflow-mvp-validation.md)·WORKFLOW-097이 정본이다.
+- 다음은 요청 모델/effort의 실제 adapter 연결·독립 CLI 버전 근거·실효 모델/한도·회고 지침 비교 계약, 이어 수동 A collector/import·공통 타이머·성과 UI·두 프로젝트 전체 fixture다. 원래 상태/control·결과·기한/횟수·ContextManifest·SQL/schema·실제 전송/비용/Git 경계를 유지한다. 릴리스·보존 최종 결과는 §52를 따른다.
+- 기본 release3제품/앱·helper strict서명 exit0·warning0, 경로601→605·삭제/허용 밖 변경0·기존 일반 파일571개/링크15개·고정 source/test13개 보존, 문서752개 로컬 링크/ctx/diff 검사를 마쳤다. 여유 공간 약424MiB다. 구현/검토/검증 누적 경계에서 같은 local/xhigh 새 채팅으로 후속을 인계하며 이 채팅의 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B2 구조화 조건·보관된 작업 정산·장애 검증 (2026-12-07)
+
+- 역할별 requested model/effort/CLI 버전·실행 파일 hash, 지침 version/hash, 두 검토 지점·정책 한도·cache 관측 선언을 사전 배정에 고정한다. 대응 조건의 다른 모델/한도·누락/중복 role·원래 policy/고정 지침 불일치를 거절하고 legacy nil의 encode/prefix hash를 유지한다. **이는 선언이며 실제 adapter/collector의 실효 조건 증명이 아니다. configurationDigest는 여전히 nil**이다.
+- 실제 Workspace 정산에서 발견한 `invalidTransition`을 수정했다. P6/P7은 완료 반영·E2E/보관을 별도 근거로 저장하고 원래 execution 상태를 paused로 보존한다. 정산은 원래 terminal 상태 외에 검증된 보관 receipt를 허용하되, 같은 workflow·완료 delivery와 현재 전체 종료 digest·모든 호출의 완전 usage를 대조한다. 원래 상태/결과/기한/시도·ContextManifest·SQL/schema를 바꾸지 않는다.
+- 평가/정산 저장3경계·재개방·취소와 실제 합성 Workspace의 계획·구현·Claude 두 검토·회고 전체5호출 정산/재개방, 종료 근거6종 누락과 늦은 usage를 검증했다. 최종 **132 tests/102.158초/exit0·실패/skip0·warning0**, 기본 release3제품/앱·helper strict서명 **exit0·warning0**다. [validation §51](../workflow-mvp-validation.md)이 정본이며 합성 숫자는 생산성·actual CLI 근거가 아니다.
+- **P8 전체 미완료.** 원래 adapter/collector의 모델·effort·CLI 실효 근거 대조, 수동 A 동일 collector/import·공통 타이머, 성과/명시 export UI·두 프로젝트 전체 fixture를 이어간다. 사람 시간 partial/unknown과 기존 미해결 실패·실제 전송/비용/외부/Git 경계를 유지한다.
+- 경로597→601, 기존 source3/test2/문서6 수정·source1/test3 추가, 삭제/허용 밖 변경0·기존 일반 파일571개/링크15개와 고정 source/test9개를 보존했다. 로컬 문서 링크747개·ctx/diff/whitespace 검사를 통과했다. 릴리스 후 약443MiB다. 구현·회귀·원인 분석이 누적된 경계에서 같은 local/xhigh 새 채팅으로 후속을 인계하고 이 채팅의 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-B1 사전 등록·평가·정산 gate 기반 (2026-12-07)
+
+- study protocol 본문/version·app version·배정 seed, 대응 block/동일 시간 예산·동일 배분, base·요구/평가표·고정 검증 command/file digest를 시작 전에 metadata와 이벤트로 저장한다. 등록 후 교체·작업 중 등록·workflow 중복 배정·오래된 revision을 차단하며 원래 workflow/control/결과/기한/시도/ContextManifest·SQL/schema는 바꾸지 않는다. [validation §50](../workflow-mvp-validation.md)·WORKFLOW-095가 정본이다.
+- 명시 사람 수용/요구별 판정과 동일 Git 후보의 원래 고정 검증 결과를 대조해 accepted를 계산한다. 평가 저장이 늦어도 원래 사람 판정/검증 종료가 기한 안이어야 한다. source 없는 숫자 dataset/공개 패키지 import는 등록·평가 권한이 아니다.
+- 정산은 원래 계획/실행/회고 호출 목록·usage·전체 종료 근거·외부 호출 확인 선언을 별도로 대조한다. 조회 중/뒤 원래 자료 변경 시 충돌 또는 미정산으로 남기고 실패 비용·배정 전체 분모를 유지한다. **모델/effort/CLI 동일성은 아직 미확정(config digest nil), 사람 시간도 partial/unknown**이며 비교 절감률을 주장하지 않는다.
+- 새13개를 포함한 관련 **115 tests/12.772초/exit0·실패/skip0·warning0**다. 합성 Git 후보/실제 합성 검증 프로세스·Workspace 재개방/export·등록/시작 저장3경계·손상/중복/동시·지연/기한·정산 비용/기록 변경·조회 경합을 포함한다. 정산 성공은 주입 종료 oracle 단위 시험이며 실제 Workspace 전체 종료 정산 성공/평가·정산 저장 fault/native UI/부모 SIGKILL은 미검증이다.
+- **P8 전체와 P8-B 후속은 미완료.** 다음은 구조화한 모델/effort/CLI/지침·검토/제한 조건과 원래 adapter 근거 대조, 평가·정산 저장/재개방·Workspace 종료 통합 보강, 수동 A collector/import·block 공통 타이머, 성과/명시 export UI·두 프로젝트 전체 fixture다. 실제 모델/전송/비용·사용자 checkout/외부 서비스·Git 경계를 유지한다.
+
+- 기본 release3제품/앱·helper strict서명 **exit0·warning0**다. 기존 경로594→597, 삭제/허용 밖 변경0·일반 파일568개/링크15개 및 고정 source/test8개 hash 보존, 문서742개 로컬 링크·ctx/diff 검사를 마쳤다. 릴리스 뒤 여유 공간 약453MiB다. 구현/검증 누적 경계에서 같은 local/xhigh 새 채팅으로 P8-B 후속부터 인계하고 이 채팅의 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P8-A 비교 계산·가명 공개 패키지 (2026-12-07)
+
+- 배정 전체 분모의 K1/K2/K3·실패/취소/기한 초과/미확인·공통 시간 한 번 합산/균등 배분·설문/7일 품질 관찰을 순수 함수로 추가했다. 전체 누락 provider를 남기고 수기 usage·부분 범위·미정산·다른 모델 조건의 절감률을 차단한다. [validation §49](../workflow-mvp-validation.md)·WORKFLOW-094가 정본이다.
+- 숫자 dataset을 패키지별 가명으로 다시 구성한 JSON/CSV/Markdown·hash manifest를 생성·검증·새 로컬 디렉터리에 저장한다. 원래 ID/config hash·자유 입력·회고/보관/개선은 제외한다. hash를 다시 만든 변조도 재계산과 대조한다. 기존 usage → 비교 관측값 변환은 읽기 전용이며 평가/ledger/전체 시간·정산 완료를 추정하지 않는다.
+- 관련 **94 tests/4.997초/exit0·실패/skip0·warning0**다. 새17개와 기존77개이며 손계산·빈/0·실패 비용·누락/수기/출처/버전·범위/중복/overflow·가명/변조/CSV·새 디렉터리 저장/덮어쓰기 차단과 기존 usage/사람 시간/회고/저장소를 포함한다.
+- **P8 전체 미완료.** 이번은 계산/패키지 라이브러리다. study 사전 등록·배정/평가/결과 근거의 영속 gate, 수동 A 실행/import·block 공통 타이머, 성과/명시 export UI, 두 프로젝트 diamond 통합 fixture는 다음 P8-B 이후다. bool 입력 검사는 사전 등록 증명이 아니며 package verify는 내부 일관성만 검사한다.
+- 실제 모델 smoke/파일럿·원문 전송/비용/사용자 checkout/외부 서비스·기기·계정·게시 경계와 기존 P7/이전 실패를 유지한다. 기본 release3제품/서명·보존/인계 최종 결과는 §49를 따른다.
+- 기본 release3제품/앱·helper strict서명 exit0·warning0, 경로589→594/삭제·허용 밖 변경0·기존 일반 파일564개/링크15개·고정 source/test8개 보존, 문서762개 로컬 링크/ctx/diff 검사를 마쳤다. 여유 공간 약476MiB다. 구현·검증이 누적된 경계에서 같은 local/xhigh 새 채팅에 남은 P8을 인계하고 기존 채팅의 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P7-F 회고 개선 diff·판단·미래 지침 버전 (2026-12-07)
+
+- 회고 상세에서 사람이 근거/추가 절차/이유를 저장하고 diff 확인 뒤 적용/보류/제외한다. 프로젝트별 immutable 이력·revision/중복 방지·저장 미확인 복구와 등록 부재의 읽기 전용 표시를 연결했다. [validation §48](../workflow-mvp-validation.md)·WORKFLOW-093을 따른다.
+- 적용한 추가 절차 버전은 이후 새 작업/실패 후속/만료 초안의 계획·실행·재개방에 고정한다. 기존 scope/ContextManifest·결과/기한/횟수·필수 지침/권한·SQL/schema를 유지한다. 자동 제안·적용문 수정/철회는 구현하지 않은 누적 방식이다.
+- 최종 집중 **64 tests/7.379초/exit0·실패/skip0·warning0**다. 실제 합성 Workspace v1/v2·이전 manifest 보존/재개방, 저장 전후3경계·동시/중복·근거 변조/손상·외래/취소/등록 부재/미확인 복구를 확인했다. 정적 diff/적용 문구는 확인했으나 기본 버튼/toggle placeholder로 native UI 통과가 아니다.
+- 확장 **151 tests/150통과·1실패/120.155초/exit1**에서 기존 후속 작업의 후보 검토 요청이 없었다. 같은 시험 단독 **1 test/57.115초/exit0**이며 원인 미확정/미해결로 남긴다. 기존 §42·§40·P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패도 유지한다.
+- **P7 전체/P8 미완료.** 다음은 P8 성과/비교·수동 A/block 공통 시간/사전 배분·익명 export다. 개선 이력/본문/이유·회고/초안/보관 proof/receipt·원문/경로/오류는 공개 export에서 제외한다.32KiB 초과 대형 회고·unknown 복구 UX와 actual 모델 smoke/파일럿 허용 경계를 유지한다.
+
+- 기본 release3제품·앱/helper strict서명 exit0·warning0, 경로582→589/삭제·허용 밖 변경0·고정 source/test14개 보존과 문서/ctx 검사를 마쳤다. 여유 공간 약537MiB이다. 구현·검증 누적 뒤 작업 경계에서 프로젝트 규칙에 따라 같은 local/xhigh 새 채팅으로 P8을 인계하고 이 채팅은 편집을 종료한다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P7-E 완료 회고 후 자동 보관·화면 갱신 (2026-12-07)
+
+- 회고 생성/원래 호출 확인에서 완료 회고를 저장한 뒤 P7-D와 같은 종료·현재성 gate로 자동 보관한다. 보관 오류는 별도 안내로 표시하며 저장된 회고/개발 결과를 실패로 바꾸거나 제공자를 재호출하지 않는다. 자동/명시 보관은 같은 저장 경로·기존 receipt로 수렴한다. [validation §47](../workflow-mvp-validation.md)·WORKFLOW-092를 따른다.
+- 회고 초안과 보관 뷰가 같은 보관 모델을 사용한다. 생성/조회/종료 확인 뒤 receipt를 새로 읽고, 오래된 조회와 겹친 요청도 끝난 뒤 다시 읽는다. 활성/보관 목록 갱신과 원래 상세를 유지한다. 저장 장애의 재개방은 원래 call/receipt를 조회하며 읽기만으로 모델/보관 쓰기를 재실행하지 않는다.
+- 관련 **123 tests/84.480초/exit0·실패/skip0·warning0**다. 실제 합성 Workspace 자동/명시 보관·종료 근거6종 누락·보관 저장 전후3경계 예외·중복/재개방과 화면 모델/SwiftUI 문구 갱신을 포함한다. 정적 ImageRenderer는 기본 macOS 버튼을 placeholder로 출력하여 버튼 외형/클릭·native UI 검증이 아니다. 기본 release3제품/앱·helper strict서명 exit0·warning0이며 최종 보존은 §47을 따른다.
+- **P7 전체/P8은 미완료.** 다음은 개선 diff·적용/보류/제외·새 지침 version과 미래 작업 적용, 이어 P8 성과/비교·수동 A/block 시간/사전 배분·익명 export다. 기존32KiB 한도/작은 시험 전용 완료 근거·대형 회고/미확인 호출 복구 UX 제약을 유지한다. 이전 §42·§40·P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패도 미해결이다.
+
+
+- P7-E 자동 보관·동시성 재현/수정·장애 회귀·release 검증을 마친 작업 경계에서 같은 프로젝트 local/xhigh 새 채팅에 개선/미래 지침·P8을 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 파일 편집을 종료하고 모든 미커밋을 보존한다. 릴리스 직후 약571MiB이므로 다음 빌드 전 공간을 확인한다.
+
+### Workflow P7-D 명시 보관·종료 근거 대조·활성/보관 목록 (2026-12-07)
+
+- 회고 상세의 `보관 조건 확인 → 세션 보관`을 Workspace/저장소에 연결했다. 정확한 반영·E2E 완료, 동일 결과의 저장된 근거/완료 회고, 모든 계획·실행·검증·반영·E2E·회고 호출의 종료 근거를 대조한다. 보관 이력과 이벤트만 같은 metadata 트랜잭션에 저장하고 원래 workflow/control·결과/기한/시도·ContextManifest를 바꾸지 않는다. [validation §46](../workflow-mvp-validation.md)·WORKFLOW-091을 따른다.
+- 보관 뒤 활성 목록에서 제외하고 `보관됨` 목록/회고/상세·usage에서 원래 기록을 다시 연다. 재개방의 일시정지 복원·기한 관측과 새 예약/회고 호출에서 보관 작업을 제외한다. 같은 작업의 중복 보관은 기존 기록으로 수렴한다. 파일 삭제는 없다.
+- 최종 관련 **119 tests/67.155초/exit0·실패/skip0·warning0**, 기본 release3제품/앱·helper strict서명 **exit0·warning0**다. 저장 전후 오류·손상·다른 작업 응답·취소·미확인 재조회와 실제 합성 Workspace 정상/6종 종료 근거 누락·재개방을 포함한다. 선행 실패·보존/릴리스 세부는 §46을 따른다. native UI/부모 SIGKILL/실제 모델·전체 suite 완료로 확대하지 않는다.
+- **P7 전체/P8은 미완료.** 이번 흐름은 명시 보관이며 설계의 완료 후 자동 보관 연결은 남아 있다. 기존32KiB 회고 입력 한도도 그대로다. 정상 보관 통합 시험은 원래 결과/반영/E2E를 담은 작은 시험 전용 근거를 사용했다. 전체 collector 출력의 대형 완료 workflow 생성 성공을 주장하지 않는다.
+- 다음은 자동 보관의 결과/저장 오류 분리와 회고 화면 갱신, 개선 diff·적용/보류/제외·미래 지침 version, 이어 P8 성과/비교·수동 A/block 공통 시간/사전 배분·익명 export다. 이전 §42·§40·P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패는 해결하지 않았다. 같은 checkout/단일 agent·미커밋과 실제 모델/전송·비용·사용자 checkout/외부 서비스·Git 경계를 유지한다.
+
+
+- P7-D 명시 보관·최종 회귀/릴리스·보존을 마친 경계에서 같은 프로젝트 local/xhigh 새 채팅으로 자동 보관·개선/P8을 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 편집을 멈추고 모든 미커밋을 보존한다. 릴리스 후 약574MiB이므로 다음 빌드 전 공간을 확인한다.
+
+### Workflow P7-C 합성 Codex 회고 초안·인용 검증·회고만 재시도 (2026-12-07)
+
+- 저장된 P7-B 근거 → 등록된 읽기 전용 합성 Codex → 관찰/원인 가설 분리 → 근거 ID/hash/원문 구절 검증 → 별도 호출·초안 저장을 Workspace와 실제 `회고` 화면에 연결했다. 실패한 회고만 새 요청으로 재시도하고 원래 작업/실행/기한/결과·ContextManifest는 수정하지 않는다. [validation §45](../workflow-mvp-validation.md)·WORKFLOW-090이 정본이다.
+- 호출 예약·결과와 전용 이벤트를 기존 metadata 트랜잭션에 저장한다. 같은 요청은 재제출하지 않으며 미확인 호출은 원래 journal/receipt/child/응답 조회로만 해결한다. 종료 근거 없는 호출은 계속 차단한다. 실패·재시도 회고 usage를 같은 작업 집계/화면과 다음 근거 수집에 포함하며 누락은0이 아니다.
+- 최종 관련 **124 tests/10.720초/exit0·실패/skip0·warning0**다. 새16개와 기존108개로 실제 합성 Codex 프로세스·읽기 전용·잘못된 인용·실패 비용/재시도·Workspace 재개방·화면 모델·예약/결과 저장 전후3경계 예외·손상·실행과의 동시 제출 차단을 포함한다. native 클릭/부모 SIGKILL/actual gate가 아니다. 릴리스·보존은 §45를 따른다.
+- **P7 전체/P8은 미완료.** 입력은 기존 `WorkflowContextPacket`의32KiB 한도를 유지하며 초과하면 근거를 자르지 않고 예약 전에 거절한다. 대형 기록 분할 생성은 아직 없다. 인용 일치 검사는 해석의 정확성이나 원인의 사실성을 보증하지 않는다. 다음은 결과/회고 저장과 모든 provider/검증/반영/E2E 자식 종료 근거 뒤 보관, 개선 diff·적용/보류/제외·미래 지침 version, 이어 P8 성과/비교·수동 A/block 시간/사전 배분·익명 export다.
+- 기존 §42·§40·P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패를 이번 통과로 닫지 않는다. 같은 checkout·단일 agent·모든 미커밋과 실제 모델/개인 원문 전송·비용·사용자 checkout/외부 서비스·Git 협업 경계를 유지한다.
+
+
+- P7-C의 생성/재개방·관련124개 회귀·최종 release/서명·문서/보존 검사를 마친 작업 경계에서 같은 프로젝트 local/xhigh 새 채팅으로 남은 보관·개선/P8을 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 편집을 멈추며 미커밋을 보존한다. 릴리스 후 약606MiB이므로 다음 빌드 전 공간을 확인한다.
+
+### Workflow P7-B 회고 근거 수집·저장·목록/상세 (2026-12-07)
+
+- 실제 `회고` 화면에서 합성 작업 선택 → 현재 근거 수집 → 작업명/기간/상태·오류 필터 → 근거 상세/원래 작업 열기를 연결했다. 결과·실패·실행/검증·사람 개입·이벤트·원래 manifest·계획/실행 usage를 출처 ID와 해시로 보존한다. [validation §44](../workflow-mvp-validation.md)·WORKFLOW-089가 정본이다.
+- 별도 immutable 회고 기록과 이벤트를 기존 metadata 트랜잭션에 저장한다. 원래 workflow/control/기한/결과/시도/명령·ContextManifest와 SQL/schema는 바꾸지 않는다. source CAS·요청 ID 중복 방지·손상 차단·저장 미확인 후 읽기 전용 대조를 제공한다. 진행/실패/미확인 작업도 역사 기록으로 저장할 수 있으나 완료/종료 확인/보관 권한을 부여하지 않는다.
+- 최종 관련 **88 tests/2.258초/exit0·실패/skip0·warning0**다. 새15개와 기존73개이며 실제 Workspace/화면 모델 재개방·원래 합성 runtime manifest/usage·binding 불변·저장 전후3경계 예외·외래 응답과 실패/취소/누락 usage를 포함한다. native 클릭·부모 SIGKILL·전체 suite/actual gate는 아니다. 릴리스/보존 결과는 §44를 따른다.
+- **P7 전체/P8은 미완료.** 다음은 저장된 근거를 입력으로 하는 합성 Codex 회고 초안·관찰/가설/근거 검증·동일 작업 usage 귀속·회고만 재시도다. 이어 결과/회고 저장과 모든 자식 종료 근거 뒤 보관, 개선 diff·적용/보류/제외·미래 지침 version, P8 성과/비교·수동 A/block 공통 시간/익명 export를 진행한다. 현재 목록/상세는 근거 기록 단계이며 생성/개선/보관 기능은 없다.
+- 기존 §42·§40·P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패를 이번 통과로 닫지 않는다. 현재 checkout·미커밋·기존 파일·단일 agent와 실제 모델/개인 전송·비용·사용자 checkout/외부 서비스·Git 협업 경계를 유지한다.
+
+
+- P7-B 저장/화면·회귀·릴리스/보존을 마친 작업 경계에서 같은 프로젝트 local/xhigh 새 채팅에 합성 회고 생성 이후를 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 편집을 멈추며 미커밋과 원래 근거를 보존한다. 릴리스 뒤 공간 약629MiB이므로 다음 빌드 전에 다시 확인한다.
+
+### Workflow P7-A 사람 타이머·선택 설문·보정 이력 (2026-12-07)
+
+- P7 중 사람 측정을 먼저 실제 작업 화면 → Workspace → 저장소에 연결했다. 작업/초기 설정 시간을 구분하고 저장소 전체에서 한 타이머만 허용한다. 선택 설문 미응답/시간 누락은 nil이며, 원기록을 유지한 보정 이유·시각·로컬 작성자 이력을 추가한다. [validation §43](../workflow-mvp-validation.md)·WORKFLOW-088이 정본이다.
+- 기존 metadata에 명령별 기록을 추가하고 기존 이벤트와 같은 트랜잭션으로 저장한다. 별도 측정 revision/요청 ID로 동시·중복·응답 미확인을 처리하며 원래 workflow/control/기한/결과·시도·명령과 SQL/schema는 바꾸지 않는다. 재개방 epoch 단절·벽시계 변경은 미확인 시간이며 중지/명시 보정 뒤에만 새 타이머를 허용한다.
+- 최종 관련 **81 tests/1.865초/exit0·실패/skip0·warning0**다. 실제 Workspace 재개방/화면 모델, 두 프로젝트 동시 시작, 저장 전후 예외 주입, 손상 기록, 늦은/외래 UI 응답과 중복을 검증했다. native UI·부모 SIGKILL 시험은 아니다. 릴리스/보존 결과는 §43을 따른다.
+- **P7 전체/P8은 미완료.** 다음은 회고 근거 수집·Codex 합성 회고/해당 usage 귀속·요약만 재시도·결과/회고 저장과 모든 프로세스 종료 확인 뒤 보관·개선 diff/미래 지침 version이다. 시간은 기록된 구간 합계이며 전체 포착의 완전성을 주장하지 않는다. P8 block 공통 시간/사전 배분·수동 A·성과/export는 아직 후속이다.
+- 기존 P6-K31개 중1실패/단독 통과·P6-I22개 중4실패/6 issues·각 단독 통과 및 이전 P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패를 그대로 유지한다. 이번 검사로 해결하지 않았다. 같은 checkout·미커밋·단일 agent·기존 파일과 실제 모델/전송·비용·사용자 checkout/외부 서비스·Git 협업 경계를 유지한다.
+
+- 저장·재개방·UI/회귀·릴리스의 작업 경계에서 최종 보존 확인 뒤 같은 프로젝트 local/xhigh 새 채팅으로 남은 P7/P8을 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 편집을 멈추며 전체 대화 복제 없이 핵심 문서만 전달한다.
+
+### Workflow P6-K 기한 경과 작업의 새 구현 초안 (2026-12-07)
+
+- 반영 intent 없는 기한 경과·미완료/미승인 작업에서 **명시 근거 조회 → 새 목표/확인 → 출처를 보존한 새 초안 → 별도 계획/검토/승인**을 Workspace/진행·계획 화면에 연결했다. optional `WorkflowRestartOrigin`에 원래 작업/계획·revision·전체/현재 검토 기한·예약/시도·산출물/검토 결과 ID·workflow/실행 근거/새 scope digest를 고정한다. [validation §42](../workflow-mvp-validation.md)·WORKFLOW-087이 정본이다.
+- 원래 작업당 초안 하나와 생성 이벤트를 기존 store 잠금/트랜잭션으로 저장한다. 동시 요청·저장 전후 오류·응답 미확인·재개방·오래된 근거/scope·미확인 자식·늦은/외래 UI 응답을 처리한다. 이전 산출물은 새 구현 입력으로 자동 적용하지 않는다. 원래 aggregate/control·기한·결과/횟수·일반 실행/검토 gate와 SQL/schema는 유지한다.
+- 현재 HEAD가 이동한 경우 만료 작업을 **역사 조회용**으로 복원한다. 새 초안만 현재 scope를 얻고 기존 실행/반영 메서드의 원래 base gate는 유지한다. source digest는 집합만 정렬한다. 검토 결과 참조를 코드 artifact 파일로 읽던 새 재개방 오류를 재현하고 별도 결정 기록으로 검증하도록 수정했다.
+- 최종 새 초안/기존 화면·저장/모델 **75 tests/39.379초/exit0·실패/skip0**다. 재컴파일에서 기존 `WorkflowOrchestrationTests.swift:311` unused-try 경고12 diagnostics가 발생했으며 해당 시험은 수정하지 않았다. 검토 기한 단독 판정은 주입 시각의 순수 경계 시험이고 등록 Workspace 만료는 coordinator 미래 관측이다. 실제 부모 SIGKILL/native·전체 suite/actual gate 증명이 아니다.
+- 별도 기존 최초 반영/E2E 실패 후속·계획/산출물 회귀 **31 tests 중30통과·1실패/79.194초/exit1·1 issue·warning0**를 보존한다. 기존 최초 반영 Workspace 시험의20초 관측 후 검토 행 nil이며 이번 역사 재개방 전 위치다. 단독 대조와 릴리스·최종 보존 결과는 §42에 기록한다. 이전 P6-I22개 중4실패/6 issues와 각 단독 통과, P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패와 합치거나 해결로 닫지 않는다.
+- 최종 소스의 기존 최초 반영 단독 대조 **1 test/51.267초/exit0·warning0**, 기본 release3제품/앱·helper strict서명 **exit0·warning0**다. 결합 실패를 해결로 닫지 않는다. 보존 검사와 세부 로그는 §42를 따른다. release 후 여유 공간 약693MiB이므로 다음 빌드 전에 다시 확인한다.
+- 다음은 **P7 회고/보관·지침/사람 측정**, 이어 **P8 성과/export**다. 전체 P6·P7/P8은 미완료다. 새 초안 저장의 부모 SIGKILL·실제 native UI/키보드/큰 글씨·새 정적 렌더·전체 Swift/Python suite·actual gate는 남아 있다.
+- 여러 구현·선행 실패/원인 수정·재개방/별도 승인·회귀가 누적된 작업 경계다. 정확한 컨텍스트 비율은 조회하지 않았다. 최종 릴리스/문서/보존 검사를 마친 뒤 같은 프로젝트 local/xhigh 새 채팅으로 인계하고 기존 채팅은 편집을 멈춘다. 모든 미커밋·같은 checkout·단일 agent를 유지하며 새 개발 worktree/subagent·Git 협업·실제 모델/사용자 checkout/전송·비용/외부 서비스/기기/계정/게시 경계를 유지한다. Mac 잠금 접근을 반복하지 않는다.
+
+
+### Workflow P6-J 기한 경과·검토 승인 후보의 최초 반영 (2026-12-07)
+
+- **원래 반영 intent가 없는 기한 경과·검토 승인 후보**를 Workspace/변경 사항·기존 진행 화면에서 명시 조회→이유/확인/새 기한→별도 최초 반영으로 연결했다. `WorkflowInitialDeliveryApproval`과 optional `initialApproval`에 정확한 후보/대상/검토·workflow digest·원래 전체/검토 기한·새 execution ID·최대1시간 기한을 보존한다. [validation §41](../workflow-mvp-validation.md)·WORKFLOW-086이 정본이다.
+- 소유 Git 잠금에서 승인 파일→journal→최초 intent를 보존하고 GO 직전/자식 수집 중 재대조한다. 원래 aggregate/control·기한·결과·예약/시도 횟수·SQL/schema와 일반 실행 gate는 유지한다. 미승인/변경 요청·손상·외부 변경·중복은 거절하며 E2E도 별도로 승인한다.
+- 후보/검토·화면 **43 tests/81.069초**, 등록 Workspace 재개방/별도 E2E **1 test/51.402초**, 기존 반영/continuation **6 tests/77.311초**, 최종 화면 **34 tests/0.025초**가 각각 exit0·실패/skip0·warning0이다. 중복을 포함한 순차 별도 집합이다. 기본 release3제품/앱·helper strict서명도exit0·warning0이며 보존/문서 검사와 세부 로그는 §41을 따른다. release 뒤 여유 공간 약713MiB이므로 다음 빌드 전 다시 확인한다.
+- **다음은 미완료·미승인 작업의 새 구현 초안·출처/중복 방지·새 계획 승인 흐름**이다. 기존 `새 작업` 메뉴/설명만으로 구현됐다고 하지 않는다. 원래 실행을 되살리거나 전역 base/기한·현재성/검토 gate를 완화하지 않는다. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 진행한다. 전체 P6·P7/P8은 미완료다.
+- 최초 승인 파일/intent 연결의 부모 SIGKILL·native UI/키보드/큰 글씨·새 정적 렌더·전체 Swift/Python·actual gate는 미검증이다. 등록 시험의 원래 기한 경과는 coordinator 미래 관측이며 새 GO 기한 시험은 준비된 자식에서 실제 만료까지 대기한 checkpoint다. P6-I22개 중4실패/6 issues와 단독 통과·초기1초 실패 및 이전 P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패를 각각 유지한다.
+- 구현·선행 실패·GO/재개방/회귀/릴리스 검증이 누적된 경계다. 정확한 컨텍스트 비율은 조회하지 않았다. 최종 문서/보존 뒤 같은 프로젝트 local/xhigh 새 채팅에 핵심 문서만 인계하고 기존 채팅은 편집을 멈춘다. 같은 checkout/단일 agent·모든 미커밋과 Git 협업·새 개발 worktree/subagent·실제 모델/사용자 checkout/전송·비용/외부 서비스/기기/계정/게시 경계를 유지한다. Mac 잠금 접근을 반복하지 않는다.
+
+
+### Workflow P6-I 반영 intent 이후 기한 경과의 별도 실행 승인 (2026-12-07)
+
+- **원래 반영 intent가 있는 작업**의 미반영 취소 후 새 반영·부분 반영 파일 갱신·미실행/종료 확인 E2E를 별도 단일 실행 승인으로 Workspace/화면에 연결했다. 후보 diff·검토·대상·원래 기한을 재대조하고 이유·체크박스·확인 대화상자·새 기한을 지정한다. [validation §40](../workflow-mvp-validation.md), WORKFLOW-085, backlog 최신 절이 정본이다.
+- continuation은 원래 intent/journal·workflow digest·전체/검토 기한, 작업 종류·새 execution ID·이유와 최대1시간 기한에 묶인다. 새 intent/파일 갱신 명령에서 참조하며 GO 직전/자식 수집 중·E2E 결과 저장 전에 검사한다. 원래 aggregate/control·기한·시도/예약 횟수·결과와 SQL/schema, 기존 실행의 기한·현재성·검토 gate는 유지한다.
+- 복구/화면/등록 Workspace 재개방 **35 tests/88.913초/exit0**, 기존 기한·검토/최종 화면 **38 tests/77.329초/exit0**다. 두 집합 모두 실패/skip0·warning0이며 중복을 포함한 별도 실행이다. 초기1초 기한 시험의 결합 실패/단독 통과와 GO 직전 만료 시각까지 기다리는 시험 변경은 §40을 따른다.
+- 기존 반영/취소/종료 확인/E2E 결합 **22 tests 중18통과·4실패/214.070초/exit1·6 issues·warning0**다. 기존20/30초 관측 뒤 review nil3시험(4 parameter)과 incomplete1시험(2 parameter)이다. 같은 코드·기한의 순차 단독 대조는 각각1 test/50.648·77.203·59.270·72.839초로 모두 통과했다. 원인 미확정이고 앞선 실패들과 합치거나 단독 통과로 닫지 않는다.
+- 기본 release3제품/앱·helper strict서명 **exit0·warning0**다. 최종545개 중 허용 밖 변경/삭제0개, 기존 일반 파일508개·링크15개와 소스/시험15개 고정 hash를 확인했다. 로컬 문서 링크746개/ctx·diff·whitespace 검사도 통과했다. release 후 여유 공간은 약665MiB이므로 다음 빌드 전 다시 확인한다. 상세는 §40을 따른다.
+- **P6 전체·P7/P8은 미완료.** 반영 intent 전의 기한 경과 작업은 이 API의 범위가 아니다. 이 후속 사용자 흐름을 원래 실행을 되돌리지 않는 경계로 연결한 뒤 P7 회고/보관·지침/사람 측정과 P8 성과/export를 계속한다. 조회 API만으로 사용자 흐름을 대신하지 않는다.
+- 새 승인 저장/명령·intent 연결 및 이전 P6-H 종료 확인/E2E 교체의 부모 SIGKILL·native UI/키보드/큰 글씨·새 정적 렌더·전체/actual gate는 미검증이다. 등록 시험의 원래 기한 경과는 coordinator 미래 시각, E2E terminal 유실은 합성 journal 변경이다. 기존 P3-O/P3-L·성능·P5-B diamond·P6-B15초·P6-H30초 실패를 별도로 보존한다.
+- 같은 checkout/단일 agent·모든 미커밋을 유지한다. 여러 구현·실패 대조·재개방/회귀의 작업 경계이며 최종 문서·보존을 마친 뒤 핵심 문서만 같은 프로젝트 local/xhigh 새 채팅에 인계한다. 정확한 컨텍스트 비율은 조회하지 않았고 기존 채팅은 인계 전에 편집을 멈춘다. 새 개발 worktree·subagent·Git 협업·실제 모델/사용자 checkout/전송·비용/외부 서비스·기기·계정·게시는 하지 않는다.
+
+
+### Workflow P6-H 미확인 반영·E2E 자식 종료 확인·별도 새 실행 (2026-12-07)
+
+- Workspace/변경 사항 화면에서 원래 실행 ID·자식 관측을 열고 종료 확인 체크박스·이유·명시 확인을 저장한다. 반영 명령/E2E intent·journal digest에 묶인 별도 사람 확인이며 원래 exit/결과를 성공으로 바꾸지 않는다. [validation §39](../workflow-mvp-validation.md), WORKFLOW-084, backlog 최신 절이 정본이다.
+- 반영은 실제 ref/index/파일 대조 뒤 기존 미반영 취소/새 승인 또는 원래 파일 갱신 승인으로 이어진다. E2E는 원래 미확인을 보존하고 별도 새 실행 승인으로 새 intent/worktree를 만든다. 이전 intent/history·journal과 optional supersedesIntentID를 보존한다. 살아 있는 자식/그룹·손상/누락/변경 근거·외래 ID는 차단한다.
+- 복구·등록 Workspace 재개방/화면 **32 tests/86.517초/exit0**. 기존 반영 결합 **32 tests 중31통과·1실패/121.452초/exit1**이며 기존 취소 시험의30초 관측 뒤 검토 행 nil이 원인 위치다. 같은 소스/조건의 단독 대조는 **1 test/70.179초/exit0**이나 결합 실패를 해결로 표시하지 않는다. 실제 로그·경고·나머지 검증은 §39를 따른다.
+- 기존 E2E 결과/미확인 슬롯·부모 SIGKILL14경계 **3 tests/164.310초/exit0**, 기본 release3제품/앱·helper strict서명 **exit0·warning0**. 최종542개 중 허용 밖 변경/삭제0개와 소스/시험10개 hash를 확인했다. release 후 여유 공간은 약734MiB다. 이 결과는 전체 결합/성능/native UI·actual gate 완료가 아니다.
+- **P6 전체·P7/P8은 미완료.** 다음은 기한 경과 후 계속 진행하는 사람 승인 복구 UX다. 원래 aggregate/control·기한·예약/시도 횟수·결과와 현재성/검토 gate를 전역 완화하지 않는다. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다.
+- 새 종료 확인/새 E2E intent 교체 구간 부모 SIGKILL·native UI/키보드/큰 글씨·새 정적 렌더는 미검증이다. 기존 P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합15초 실패와 이번 결합 실패를 분리 유지한다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+- 구현·실패 대조·재개방·결합 실패 진단이 누적된 작업 경계다. 최종 문서/보존 검사 뒤 핵심 문서만 같은 프로젝트 local/xhigh 새 채팅에 인계하며 기존 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았다. 빌드 전에 여유 공간을 다시 확인하고 기존 파일은 삭제하지 않는다.
+
+### Workflow P6-G 미반영 승인 취소·근거 보존·새 승인 (2026-12-07)
+
+- 실제 Workspace/변경 사항 화면에서 미반영 승인 취소 → 후보 근거 재조회 → 새 반영 승인을 연결했다. 원래 intent/history·journal과 취소 이유/시각을 보존하며 새 intent는 직전 취소 ID를 참조한다. [validation §38](../workflow-mvp-validation.md), WORKFLOW-083, backlog 최신 절이 정본이다.
+- 부분 반영·외부 변경·미확인/손상 실행 기록은 취소로 해제하지 않는다. 기한 경과 취소는 가능하지만 새 승인은 기존 기한·현재성·검토 gate로 차단한다. aggregate/control·기한·횟수·원래 결과와 SQL/schema는 유지하며 기존 구현 pause/resume/stop도 계속 차단한다.
+- 취소/화면 **28 tests/78.547초**, 기존 반영·새 승인 후 E2E **9 tests/108.088초**가 각각 exit0·실패/skip0·warning0이다. 중복을 포함한 순차 별도 집합이다. 기본 release3제품/앱·helper strict 서명도exit0·warning0이며 최종540개 중 허용 밖 변경/삭제0개를 확인했다. 상세와 선행 실패는 §38을 따른다. 전체 결합·성능/native UI/actual gate 완료를 뜻하지 않는다.
+- **P6 전체·P7/P8은 미완료.** 다음은 미확인 반영/E2E 자식과 기한 경과 후 계속 진행하는 사람 확인 복구 UX다. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 진행한다.
+- native UI/키보드/큰 글씨·새 정적 렌더·이번 취소/재승인 부모 SIGKILL은 미검증이며 기존 P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합15초 실패를 유지한다. 같은 checkout·모든 미커밋을 보존하고 단일 agent로 진행한다.
+- 구현·재승인 선행 실패·기한 계약 대조·재시작/화면 검증이 누적된 경계다. 최종 문서/보존 검사 후 핵심 문서만 같은 프로젝트 local/xhigh 새 채팅에 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 인계 후 편집을 멈춘다. release 후 여유 공간은 약757MiB이므로 다음 빌드 전에 다시 확인한다.
+
+
+### Workflow P6-F 전체 진행 판정·E2E/실패 후속 재개 (2026-12-07)
+
+- 명시 Workspace 상세 조회와 진행 화면 상단에 반영·E2E 결과 및 원래 실패의 후속 작업을 연결했다. 구현 aggregate/control과 전체 판정을 구분하며 기존 저장 형식·기한·시도/결과는 유지한다. [validation §37](../workflow-mvp-validation.md), WORKFLOW-082, backlog 최신 절이 정본이다.
+- 정확한 반영 및 종료·GO/exit·명령/worktree·checkout 보존 근거가 있는 E2E만 완료로 표시한다. 미설정/미실행/미확인/실패/timeout/취소·부분 반영·외부 변경을 구분하고 마지막 대조 시각을 표시한다. 주기 feed에는 Git 대조를 추가하지 않았다.
+- 반영 intent가 있는 작업의 기존 구현 제어로 원래 이력이 바뀌는 회귀를 재현해 Workspace와 화면에서 차단했다. 명시 E2E 및 실패 후속 초안 열기/새 계획으로 이어지며 외래·늦은 응답/조회 오류와 중복 동작을 차단한다.
+- 관련 **24 tests/62.536초**, 기존 Workspace/화면 **27 tests/53.692초**, 최종 실행 제어/화면 **24 tests/99.523초**가 각각 exit0·실패/skip0·warning0이다. 중복을 포함한 순차 별도 집합이며 기본 release3제품/앱·helper strict 서명도exit0·warning0이다. 최종539개 중 허용 밖 변경/삭제0개와 일반 파일510개·링크15개 및 소스/시험8개 고정 hash를 확인했다. 상세는 §37을 따른다. 전체 결합/성능/native UI gate를 뜻하지 않는다.
+- **P6 전체·P7/P8은 미완료.** 다음은 미반영 intent 취소/새 승인과 미확인 자식·기한 경과의 사람 확인 복구다. 이후 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다.
+- native UI·키보드·큰 글씨·정적 렌더·이번 변경의 부모 SIGKILL은 미검증이다. 기존 P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합15초 실패와 actual gate를 유지한다. 같은 checkout/단일 agent·미커밋을 보존하고 Mac 잠금 접근·Git 협업·새 개발 worktree·subagent는 수행하지 않는다.
+- 여러 구현·선행 실패·복원/기존 제어 검증이 누적된 경계다. 최종 문서/보존 검사 뒤 같은 프로젝트 local/xhigh 새 채팅에 핵심 문서만 인계하고 기존 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았다. release 뒤 여유 공간은 약774MiB이므로 다음 빌드 전 다시 확인한다.
+
+### Workflow P6-E E2E 실패 후속 초안·출처·중복 방지 (2026-12-07)
+
+- 변경 사항의 실패/시간 초과 E2E에서 명시적으로 후속 초안을 만들고 기존 작업/계획 화면으로 연다. 원래 작업·계획/검토 attempt·merge·candidate·artifact 목록·E2E intent/journal digest와 실패 fingerprint를 immutable 출처로 보존한다. [validation §36](../workflow-mvp-validation.md), WORKFLOW-081, backlog 최신 절이 정본이다.
+- Workspace가 표시한 E2E 근거를 다시 읽고, 종료/checkout 보존과 현재 반영 상태·새 scope를 확인한다. 같은 실패의 초안은 저장소 잠금과 기존 초안/이벤트 트랜잭션으로 하나만 생성한다. 일반 생성 경로와 재개방 검사도 중복을 거절하며 기존 nil 기록·SQL/schema·Package/CI는 유지한다.
+- 재시작·저장 결과 미확인 뒤에도 같은 초안을 연다. 초안 작성은 모델 호출/새 구현/E2E/반영을 실행하지 않는다. 사용자의 명시 계획 생성에서 새 base와 원래 실패 출처를 필수 목표 입력으로 전달한다. 중복/늦은 UI 응답과 저장 후 목록 갱신 실패를 처리하며 원래 근거로 돌아갈 수 있다.
+- 최종 관련 **48 tests/54.561초**, 실제 Workspace 재시작/명시 계획 및 잘못된 출처 거절 **2 tests/55.384초**가 각각 exit0·실패/skip0·warning0이다. 기존 회귀 **13 tests/75.650초**도 exit0·실패/skip0·warning0이며, 기본 release3제품/앱·helper strict 서명도 exit0·warning0이다. 최종537개 중 허용 밖 변경/삭제0개와 일반 파일500개·링크15개 및 소스/시험16개 고정 hash를 확인했다. 상세는 §36을 따른다. 전체 결합/성능/native UI gate를 뜻하지 않는다.
+- **P6 전체·P7/P8은 미완료.** 다음은 반영/E2E 이후 전체 진행 상태와 후속 재개, 미반영 intent 취소/새 승인과 미확인 자식/기한 경과의 사람 확인 복구 UX다. 이후 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다. 조회 API만으로 사용자 흐름을 대신하지 않는다.
+- 실제 native UI·큰 글씨·새 정적 렌더·이번 초안 저장의 부모 SIGKILL은 미검증이다. 기존 P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합15초 실패와 actual gate를 유지한다. 같은 checkout/단일 agent·미커밋을 보존하고 Mac 잠금 접근·Git 협업·새 개발 worktree·subagent는 수행하지 않는다.
+
+- 구현·선행 실패·저장/재시작·릴리스 검증이 누적된 경계다. 최종 보존/문서 검사 후 local/xhigh 새 채팅에 핵심 문서만 인계하고 기존 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았다. 릴리스 후 여유 공간은 약818MiB이므로 다음 빌드 전에 다시 확인한다.
+
+### Workflow P6-D 명시 artifact 보완·재시작·새 후보 검토 (2026-12-07)
+
+- 변경 사항 화면에서 현재 후보의 직전 코드 artifact와 보완 지시를 선택하고, append-only 입력 선택·후손/검토 무효화·재시도 허용·일시정지를 한 CAS로 저장한다. 사용자 재개 후 새 attempt/worktree→새 immutable artifact→새 후보 검증/검토로 이어진다. [validation §35](../workflow-mvp-validation.md), WORKFLOW-080, backlog 최신 절이 정본이다.
+- 새 시도의 직접 parent는 선택한 artifact이고 원래 dependency artifact 목록도 대조한다. 같은 단계의 명시 계보만 허용하며 오래된 후손/새 조상 혼합을 거절한다. 반영 intent·미확인 제공자·기한/시도 한도 경계를 유지한다. 기존 nil 기록과 최초 입력 retry를 보존하며 SQL/schema·Package/CI/전역 동시 설정은 바꾸지 않았다.
+- 변경 요청 직후 같은 후보를 자동 재검토하던 경로를 회귀로 재현해 차단했다. 화면은 선택/지시·보완 이력·이전 결과·명시 재개와 중복/늦은 응답 차단을 제공한다. 재시작은 선택을 유지하며 자동 제출하지 않는다. Workspace close는 보완 task를 취소·대기한다.
+- 최종 소스 관련 **59 tests/49.703초**, 기존 artifact bridge/검토·반영·복구 **36 tests/73.069초**, 실제 Workspace 변경 요청→보완→재시작→새 검토 승인 **1 test/83.125초**가 각각 exit0·실패/skip0·warning0이다. 합성 HEAD/raw index/파일 보존을 확인했다. 전체 결합·성능·native UI gate를 뜻하지 않는다. 기본 release3제품/앱·helper strict 서명도 exit0·warning0이다. 최종533개 중 허용 밖 변경/삭제0개, 기존 일반 파일496개·링크15개와 소스/시험16개 고정 hash를 확인했다. 상세는 §35를 따른다.
+- **P6 전체·P7/P8은 미완료.** 다음은 실패 fingerprint/artifact에 묶인 후속 초안 중복 방지, 반영/E2E 이후 전체 상태·재개, 미반영 intent 취소/새 승인·미확인/기한 경과 복구 UX다. 이후 P7 회고/보관·사람 측정, P8 성과/export를 계속한다.
+- 보완 자체의 부모 SIGKILL·native UI/키보드/큰 글씨·새 정적 렌더는 미검증이다. 기존 P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합15초 실패를 해결로 표시하지 않는다. 모든 미커밋·실제 모델/checkout/전송·비용/외부 서비스/기기/계정/게시 경계를 유지한다.
+- 여러 구현·실패 분석·검증이 누적된 작업 경계다. 최종 문서/보존 검사 후 local/xhigh 새 채팅에 핵심 문서만 인계하고 기존 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았으며 전체 대화 fork·새 개발 worktree·subagent는 만들지 않는다.
+
+### Workflow P6-C 반영 commit 전용 E2E·중단 기록·화면 연결 (2026-12-07)
+
+- 별도 optional E2E 명령을 최초 runner 등록/planning scope에 고정했다. 정확한 merge intent·journal·등록·checkout snapshot에 묶인 전용 detached worktree에서 검증하며, 준비 Git와 검증 자식의 identity/GO/종료·출력·취소를 보존한다. [validation §34](../workflow-mvp-validation.md), WORKFLOW-079, backlog 최신 절이 정본이다.
+- 기존 artifact/runner의 base HEAD 검사는 유지한다. 준비 디렉터리 교체를 차단하고, 실행 중/결과 저장 전 승인 현재성을 확인한다. 미완료 E2E는 같은 runner의 code/candidate/E2E 새 실행을 막는다. 반영과 E2E 상태를 분리하며 자동 reset/reapply/revert·중단 명령 재전송·worktree 삭제를 하지 않는다. Workspace/화면의 실행·재시작 조회·종료 중 취소·중복/늦은 응답 차단을 연결했다.
+- 제품 최종 소스 관련 **41 tests/143.113초/exit0·실패/skip0**다. 기존 `WorkflowOrchestrationTests.swift:311`의 unused-try 1곳이 진단3회(문맥 포함6줄) 출력됐다. 별도 Workspace 정상/close 취소 **1 test(2모드)/58.606초/exit0·warning0**, 실제 부모 SIGKILL14경계 **1 test/149.034초/exit0·warning0**를 확인했다. 소스·시험11개 고정 hash를 유지했고 기본 release3제품/strict 서명도 exit0·warning0이다. 최종530개 중 허용 밖 변경/삭제0개이며 상세 보존/검증 수치는 §34를 따른다.
+- **P6 전체·후보 보완·P7/P8은 미완료.** 다음은 직전 artifact 입력을 명시 선택한 새 attempt·후보·재검증/검토와 실패 근거에 묶인 후속 초안 중복 방지다. 일반 retry는 보완 입력 선택과 다르다. 미반영 intent 취소/새 승인·미확인/기한 경과 복구·반영/E2E 이후 전체 진행 상태/재개 UX도 남는다.
+- 실제 UI/키보드/큰 글씨·새 정적 렌더는 미검증이며 Mac 잠금 접근을 반복하지 않았다. P3-O/P3-L·성능과 P5-B diamond 지연을 해결로 표시하지 않는다. 같은 checkout/단일 agent·모든 미커밋과 actual 모델/checkout/전송·비용/외부 서비스/기기·계정/게시 경계를 유지한다.
+- 여러 구현·실패 회귀·결합 검증이 누적된 작업 경계다. 최종 문서/보존 뒤 local/xhigh 새 채팅에 핵심 문서만 인계하고 원 채팅은 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았으며 전체 대화 fork·새 개발 worktree·subagent를 만들지 않는다.
+
+### Workflow P6-B 명시 합성 반영·소유 Git 명령·중단 복구 (2026-12-07)
+
+- 정확한 후보/검토/대상을 다시 대조한 별도 반영 승인과 durable intent, 소유 Git 자식의 CAS→두 tree 파일 갱신을 Workspace/화면에 연결했다. 중단 후 관측은 쓰지 않고, `브랜치만 반영됨`에서 원래 index/파일과 자식 종료가 확인될 때 새 사람 승인으로 파일 갱신만 실행한다. [validation §33](../workflow-mvp-validation.md), WORKFLOW-078, backlog 최신 절이 정본이다.
+- 기존 artifact/open/prepare/finalize/runner의 base HEAD 검사는 유지한다. intent에 묶인 별도 관측 복원·원래 planning configuration scope·completion/검토 역사 조회만 허용한다. 반영은 진행 중 후속 처리가 끝난 뒤 시작하며 intent가 있는 작업을 기존 후속 루프에서 제외한다. macOS Git shim의 hard link 때문에 실제 Git binary identity/hash를 고정했고 launcher의 단일 링크 검사는 그대로다.
+- 제품 최종 소스 관련 **23 tests/295.029초/exit0·실패/skip0·warning0**, 이후 시험만 확장한 실제 부모 종료13경계의 **1 test/509.565초/exit0·warning0**다. 기본 release3제품/strict 서명도exit0·warning0이며 최종 보존527개·허용 밖 변경/삭제0개다. 상세는 §33을 따른다. 확장 결합의 기존 후속 진행15초 실패는 동일 제한 단독1개/97.049초에 통과했으나 결합 성능 해결로 보지 않는다.
+- **P6 전체·E2E·후보 보완·P7/P8은 미완료.** 다음은 정확한 반영 commit의 전용 검증 worktree에서 별도 등록 명령·자식/중단/결과를 보존하는 E2E와 실제 화면 연결이다. 기존 candidate 검증을 E2E로 승격하거나 runner의 전역 base 검사를 완화하지 않는다. 미반영 intent 취소/새 승인과 미확인·기한 경과 복구 UX도 남는다.
+- Mac 잠금 접근은 반복하지 않았다. 실제 UI/키보드/큰 글씨·새 정적 렌더는 미검증이다. 기존 P3-O/P3-L·성능과 P5-B diamond 지연을 유지한다. 합성 후속에는 추가 승인 불필요이며 실제 사용자 checkout/모델/전송·비용/외부 서비스/기기·계정/게시 경계를 유지한다.
+- 같은 checkout/단일 agent·미커밋을 보존한다. 여러 조사·구현·실패 회귀를 거친 작업 경계에서 최종 검증/보존을 마친 뒤 local/xhigh 새 채팅으로 핵심 문서만 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 원 채팅은 인계 후 편집하지 않는다.
+
+### Workflow P6-A 후보 diff·검증 근거와 대상 checkout 조회 (2026-12-07)
+
+- 후보 검토에 `후보 diff·검증 근거 열기`를 연결했다. 원래 review dispatch·preparation·사람 결정·검증 결과와 현재 후보를 대조한 뒤 전체 diff/변경 전후 파일/검증 명령·exit·timeout·출력 생략·로그를 표시한다. 조회는 명시 동작이며 주기 관측에 Git 대조를 추가하지 않았다. [validation §32](../workflow-mvp-validation.md), WORKFLOW-077, backlog 최신 절이 정본이다.
+- 대상 snapshot은 등록 checkout/ref/expected OID/index tree와 identity·설정/index digest에 묶인다. 다른 target checkout·dirty·HEAD 이동·retry/stale·sparse/filter·index 숨김 플래그를 거절한다. 조회 중 프로젝트 전환의 늦은 결과/오류와 중복 조회를 차단한다. **반영 승인·durable merge intent·CAS·파일 갱신·보완 실행·E2E는 구현하지 않았다. P6 전체 및 P7/P8은 미완료다.**
+- 최종 관련 **45 tests/136.563초/exit0·실패/skip0·warning0**이며 실행에만 `--disable-index-store -Xswiftc -gnone`을 사용했다. 실제 Workspace의 후보 조회와 HEAD/index bytes/worktree 보존, 실패 검증 표시 및 기존 후보/검토·UI 모델 회귀를 포함한다. release/최종 보존 수치는 §32를 따른다. Mac 잠금은 이전 인계의 제한으로 유지하며 이번 세션에서 접근을 반복하지 않았다. 실제 클릭/키보드/큰 글씨와 새 정적 렌더는 미검증이다.
+- 후속은 기존 설계 §7.2의 **정확한 후보 명시 합성 반영→복구→E2E**와 후보 보완 실행이다. 현재 `WorkflowArtifacts.validateRepository`/open과 planning scope 재개는 원래 base HEAD를 요구하고 runner도 실행 후 그 경계를 다시 확인한다. 이를 전역 완화하지 말고 원래 승인·명령/자식 identity·반영 근거에 묶인 별도 관측/복원 경계를 먼저 구현한다. 기존 retry는 보완 입력 선택과 같지 않다. 이어 P7 회고/보관·사람 측정, P8 성과/export를 진행한다.
+- 기존 P3-O/P3-L 실패·성능과 P5-B diamond 지연은 미해결로 유지한다. 이번 결합 실행의1초 stack은 기존 `makeReview/validateReview`의 Git 대조가 진행 중임을 보여주며 새 성능 gate가 아니다. 같은 checkout/단일 agent·미커밋과 실제 checkout/모델/추가 전송·비용/외부 서비스/기기·계정/게시 경계를 유지한다. 여러 조사·구현·검증을 마친 작업 경계에서 핵심 문서만 local/xhigh 새 채팅에 인계하며 원 채팅은 최종 보존 후 편집을 멈춘다. 정확한 컨텍스트 비율은 조회하지 않았다.
+
+### Workflow P5-B 요청 원문·도착순과 두 프로젝트 owner 경계 (2026-12-07)
+
+- 요청함에 Runtime 최초 접수 시각·legacy 시각 미상·원래 binding/scope/hash를 다시 확인하는 읽기 전용 원문 창을 연결했다. 답변/비밀 입력을 원문에 저장하거나 다시 제출하지 않는다. SQL·외부 RuntimeApproval/wire schema·Package/CI는 그대로다. [validation §31](../workflow-mvp-validation.md), WORKFLOW-076, backlog 최신 절이 정본이다.
+- 실제 Workspace의 두 프로젝트 diamond·질문8개·고정 검증/합성 reviewer·명시 결정과 취소/close·준비 중 pause/resume·후속 검토 부모 SIGKILL5경계를 시험했다. 최종 관련 **142 tests/393.657초/exit0·실패/skip0·warning0**이며 `--disable-index-store -Xswiftc -gnone`으로 실행했다. 기본 release3제품/strict 서명도exit0·warning0이며, source/test 고정 뒤의 최종 근거와 보존 수치는 §31을 따른다. source7·기존 test3·신규 test1과 관련 문서만 변경했다.
+- 디스크 부족으로 일반 debug compile이 실패한 뒤 파일 삭제 없이 이번 실행에만 index/debug 심볼 생성을 껐다. 새 diamond의 진행 계측은 준비 단계도 세도록 보완했으며20초/제품 timeout/전역 동시 설정은 유지했다. 단독 diamond224.502초와 느린 inspect의 Git 반복 조회 stack을 기록했고 실제 UI/성능 gate로 승격하지 않는다.
+- **P5 전체·P3/P4 전체·actual gate는 미완료다.** CUA Mac 잠금으로 실제 클릭/키보드/1280×800/큰 글씨/두 프로젝트 UI 및 새 정적 렌더는 미검증이다. 기존 P3-O/P3-L·성능 미해결은 그대로 유지한다. 복원 부분 준비물의 별도 복구 UX도 남는다.
+- 다음은 P6 후보 검토/보완·명시 합성 반영/E2E, P7 회고/보관·사람 측정, P8 성과/export다. 같은 checkout/단일 agent·모든 미커밋과 실제 모델/추가 전송·비용/외부 서비스/기기·계정/사용자 브랜치 반영/게시 경계를 유지한다. 합성 후속은 추가 승인 불필요다.
+- 여러 구현·진단·결합 검증을 마친 작업 경계에서 핵심 문서만 local/xhigh 새 채팅에 인계한다. 정확한 컨텍스트 비율은 조회하지 않았으며 원 채팅은 최종 보존 후 편집을 멈춘다. commit/push/PR/merge·새 개발 worktree·subagent는 만들지 않는다.
+
+### Workflow P5-A 요청함·이벤트 갱신·소유 실행 후속 검토 (2026-12-07)
+
+- 현재 Workspace/AppModel에 `확인할 일`의 원래 scope 답변·접수 전용 재조회·비밀 입력 비보존·프로젝트 필터/이력을 연결했다. 전역 event sequence의 bounded delta·gap snapshot 복원과 진행 이력을 제공한다. [validation §30](../workflow-mvp-validation.md), WORKFLOW-075, backlog 최신 절이 정본이다.
+- 현재 owner의 명시 승인 실행만 결과/고정 검증을 확정하고 후속 후보 검증·합성 Claude 검토로 진행한다. 일시정지는 실행 중 결과를 보존하고, 재시작 기본값은 paused다. 명시 재개는 원래 승인/검토·scope·기한·준비물을 대조하며 기존 provider 명령을 재제출하지 않는다. optional `reviewEnabled` 없는 기존 등록은 구현 전용 의미를 유지한다.
+- 최종 관련 **126 tests/145.185초/exit0·실패/skip0**. 정상/일시정지/재시작 뒤 명시 재개, 슬롯 대기 승인, 오래된 화면의 중복 답변 차단을 포함한다. debug PCM 경고47건은 남는다. 초기 실패·시험 fixture 보완·release·보존의 실제 결과는 §30을 따른다. 전체 workflow/과거 결합·성능 gate 완료로 승격하지 않는다.
+- **P5 전체·P3/P4 전체·actual gate는 미완료다.** Mac 잠금으로 실제 클릭/키보드/큰 글씨/두 프로젝트 UI는 미검증이다. 원문 열기·요청 도착순·두 프로젝트 diamond owner E2E·새 owner의 취소/부모 종료/준비 중 일시정지 경계를 보완하고 P6~P8을 계속한다. 기존 P3-O/P3-L·성능 미해결은 별도 유지한다.
+- 같은 checkout/단일 agent·미커밋을 보존한다. 여러 구현·실패 회귀·결합 검증을 마친 작업 경계에서 local/xhigh 새 채팅에 핵심 문서만 인계하며 원 채팅은 최종 보존 뒤 편집을 멈춘다. commit/push/PR/merge·새 개발 worktree·실제 모델/추가 전송·비용·외부 서비스/기기·계정/게시 경계는 유지한다.
+
+### Workflow P4-B 계획 호출·최초 제출 복구와 전체 usage (2026-12-07)
+
+- P4-A의 미확인 호출에 원래 완료 결과 반영, 실패·명시 미접수 확인, 종료 근거+사람 확인에 의한 미확인 결과 포기 화면을 연결했다. 호출ID를 재사용하지 않으며 성공·실패·기록 누락·실행 중을 구분한다. [validation §29](../workflow-mvp-validation.md), WORKFLOW-074, backlog 최신 절이 정본이다.
+- 승인 응답 미확인 재조회는 접수 조회만 한다. 승인 저장→예약→준비 뒤 중단은 원래 승인/기한/명령/준비물을 대조하여 미제출 건만 명시 재개한다. 재시작 명령은 기본 관측 전용이고, 제출 시작 marker나 Runtime 자원이 있는 건은 이 예외로 실행하지 않는다.
+- 계획·보완·검토의 원래 usage를 실행 시도와 합산했다. 실패·미확인·사용량 누락도 분모에 남고 누락은0이 아니다. 최종 제품 소스 관련 **123 tests/44.452초/exit0·실패/skip0**, 실제 부모 SIGKILL6경계와 aggregate commit 전후 저장 실패를 포함한다. 세부 최종 검증·fixture·보존 결과는 §29를 따른다.
+- **P4 전체/P3 전체/P5 gate는 아직 미완료.** 실제 UI는 Mac 잠금으로 접근 불가다. native 클릭·키보드·큰 글씨를 검증하지 않았고 새 정적 렌더도 없다. 현재 화면/Workspace owner에서 P5 provider 답변·event sequence·자동 finalize/후속 단계 진행을 이어가며 P6~P8도 남는다. P3-O/P3-L·성능 미해결은 유지한다.
+- 같은 checkout/단일 agent·미커밋을 보존한다. 이 작업 경계 이후 사전 허용된 local/xhigh 새 채팅에 핵심 상태만 인계한다. 기존 채팅은 인계 전에 편집을 끝내고 commit/push/PR/merge·새 개발 worktree·실제 모델/외부 전송·기기/계정/게시 경계를 유지한다.
+
+### Workflow P4-A 새 작업·계획 검토·명시 승인·합성 시작 (2026-12-07)
+
+- P3-Q의 복원 전용 화면에서 실제 새 작업 흐름으로 확장했다. 명시 합성 설정에 등록된 프로젝트 선택/목표 입력 → read-only Codex 계획·Claude 형식 검토 → 범위 내 최대2회 보완·최종 재검토 → 현재 plan/scope/review/revision 승인 → 합성 구현1회 시작이다. [validation §28](../workflow-mvp-validation.md), WORKFLOW-073, backlog 최신 절을 먼저 읽는다.
+- 검토 실패·누락·오래된 계획·scope 변경을 승인으로 바꾸지 않는다. 새 `planning`은 schema1 payload의 optional 확장이다. 계획 호출의 intent/runtime/child/원문/usage를 별도 보존하고 미확인 호출이 있으면 다른 프로젝트의 새 계획/승인 제출도 막는다. 기존 승인 재확인은 원래 접수만 읽으며 새 단계를 제출하지 않는다. 재시작은 기존 runner/artifact 등록만 연다.
+- 최종 관련 **79 tests/37.561초/exit0·실패/skip0**. 새 합성 end-to-end에서 승인 전 명령0개, 명시 승인 뒤 구현1회, 중복 제출 거절, 원본 HEAD/index/worktree 보존과 원래 승인 확인을 검증했다. Mac 잠금으로 CUA native 접근이 차단되어 실제 클릭/키보드/큰 글씨는 미검증이다. release·fixture·보존 결과는 validation §28을 따른다.
+- **P4 전체/P3 전체/P5 gate는 미완료.** 프로젝트 선택은 명시 합성 등록만 제공한다. 계획 호출 복구/미접수 확인 UI, 계획·검토 usage 전체 집계, 자동 후속 단계 finalize/진행, P5 live provider 답변·event sequence·실사용 UI, P6~P8이 남는다. 임시 API만 늘리지 말고 현재 화면/소유자에서 이 흐름을 이어간다. 기존 P3-O/P3-L·성능 미해결은 그대로 유지한다.
+- 같은 checkout/단일 agent·기존 미커밋을 보존한다. 여러 구현·실패 회귀·통합 시험을 마친 작업 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어간다. 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 검사 뒤 편집을 멈추며 commit/push/PR/merge·새 개발 worktree·실제 모델/외부 전송·기기/계정/게시 경계를 유지한다.
+
+### Workflow P3-Q 복원 조회·사람 확인 화면 인계 (2026-12-07)
+
+- 명시 `Workflow` 영역에 단계/의존·실행 상태·관측 오류·사용량·후보 검토 결정·기존 code/candidate 제출 해제 조회/재개를 연결했다. 앱 수명의 단일 관측과 무거운 원본 상세 조회를 분리했다. **복원 전용이며 P3 전체/P4/P5 gate는 미완료**다. [P3-Q 결과](../workflow-mvp-validation.md#27-p3-q-복원-조회사람-확인-화면과-앱-관측-수명-2026-12-07), WORKFLOW-072, backlog 최신 절을 먼저 읽는다.
+- code finalization의 원래 포기 결정 조회를 추가했다. 결과 확정과 제출 해제를 분리하며 부분 결정/중복 클릭은 원래 snapshot·ID·이유로만 재개한다. stale 상세·원본 누락·조회 오류를 빈 inbox나 승인으로 바꾸지 않는다. 일반 진입은 없는 저장소를 만들지 않고 숨김 합성 설정은 기존 등록만 연다. 새 provider 제출·답변/계획 승인/merge/전체 완료는 하지 않는다.
+- 최종 관련 **69 tests/116.609초/exit0·실패/skip0**. 기존 PCM 경고24건은 남는다. CUA/접근성/창 캡처 도구 실패로 실제 버튼/키보드 조작은 미검증이다. NSHostingView1280×800의 밝은 렌더1개/3.016초로 복구 버튼·미확인 사용량·기한 경과 검토 차단의 배치를 확인했다. release와 보존 최종 결과는 validation §27을 따른다.
+- 다음은 P4 프로젝트/새 작업 입력 → read-only 계획/Claude 검토/보완 → 정확한 현재 계획 승인 → 합성 단계 시작의 실제 사용자 흐름이다. P5 live 제공자 답변·event sequence 진행/이력·실사용 UI와 이후 P6~P8도 남는다. **더 많은 조회 API만 추가하지 말고 다음 사용자 흐름을 구현한다.** 기존 P3-O/P3-L/성능 미해결은 유지하며 합성 후속은 새 승인 불필요다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·미커밋과 실제 모델/추가 전송·비용/외부 변경/기기·계정/게시 경계를 유지한다. 여러 구현·실패 회귀·UI 도구 장애와 렌더 점검을 마친 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-P 업무 review 결정·복구·단계 완료 인계 (2026-12-07)
+
+- 원래 후보/검토/검증/runtime snapshot에 묶인 `WorkflowReviewRouter`를 연결했다. 최초 선택 → 불변 결정 기록 → review 단계 반영을 분리하고 typed recovery로 원래 선택/기록/반영을 조회·재개한다. **P3 전체와 P4/P5 화면은 미완료**다. [P3-P 결과](../workflow-mvp-validation.md#26-p3-p-업무-review-결정-보존단계-완료와-실패-경계-진단-2026-12-07), WORKFLOW-071, backlog 최신 절을 먼저 읽는다.
+- 필수 검증/불완전 입력은 사람이 승인해도 면제하지 않는다. blocking/high 기각은 원래 review digest·이유가 있는 사람 선택을 요구한다. 완료 직전 source 파일·directory identity·runner/후보·현재 attempt를 store 잠금 안에서 재검사한다. 과거 결정 조회는 현재 gate 승인이나 자동 retry가 아니다. schema/wire/Package·기존 code JSON·복원 PID 무신호를 유지한다.
+- 첫 관련75개는 신규 crash fixture 준비가 child45초에 포함되어74통과·1실패였다. 준비만 호출 부모로 이동하고 기존45초/제품 timeout/전역 동시 설정은 유지했다. 최종 동일 **75 tests/235.078초/exit0·실패/skip0**, 새11개와 실제 decision 부모 SIGKILL4경계를 포함한다. release/최종 보존은 validation §26을 따른다.
+- P3-O 실패의 좁힌 진단4개/12 runner표본·기존 부모7/9경계는118.501초에 통과했지만 원래14실패는 재현하지 못했다. **P3-O 82개14실패, P3-L 321개/44개 및40ms/manifest1초·공유4초·250ms/H100ms/I3초·관측 성능 미평가는 미해결**이다. 후속 통과·무가설 전체 반복·기준 완화로 닫지 않는다.
+- 다음은 P3-I 기존 code/finalization 사람 확인·원래 해제 기록의 UI 조회/재개, P4/P5 명시 workflow 진입·계획 승인·검토 결정 화면·관측 수명/report·usage summary, 전체 P3 gate와 승인된 이후 계획이다. API만 구현하고 화면 완료로 표시하지 않는다. 합성 후속은 새 승인 불필요다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·기존 미커밋과 실제 모델/추가 전송·비용/외부 서비스·기기·계정/사용자 브랜치 반영·게시 경계를 유지한다. 여러 구현·실패 재현·검증의 작업 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-O 후보 검증 orchestration·복구와 결합 실패 인계 (2026-12-07)
+
+- 원래 review attempt의 후보 검증 ID를 자동 선택하고 selection → 제출 기록 → 고정 runner → 검토 입력 보존을 연결했다. 같은 orchestration lease로 코드/후보의 미해결 제출을 막고 typed 복구·원래 사람 확인/일부 해제 조회·재개를 추가했다. **P3 전체와 P4/P5 화면은 미완료**다. [P3-O 결과](../workflow-mvp-validation.md#25-p3-o-후보-검증-선택제출중단-복구-orchestration-2026-12-07), WORKFLOW-070, backlog 최신 절을 먼저 읽는다.
+- 최초 runner 등록 digest와 검토 preparation의 selection/progress digest·디렉터리 identity를 고정했다. 문서 전용 후보의 runner 교체와 하위 prepareReview의 다른 ID/무검증 선택 우회를 회귀로 막았다. provider 제출/업무 승인·review 단계 완료는 수행하지 않는다. 원래 결과·JSON·schema/wire/Package·복원 PID 무신호는 유지한다.
+- 확장 결합은 **82 tests 중68통과·14실패/27 issues·181.058초/exit1**이다. 새 취소 시험의 snapshot 준비/실행 관측을 분리했으나 기존 timeout/종료·저장소 단언과 부모 종료30/45초 실패는 미해결이다. 최종 집중은 새2개/부모 SIGKILL9경계113.810초와 기존 대표4개76.749초가 통과했고 release3제품/서명은exit0·warning0이다. 허용 source4·문서5 외457개 hash와 심볼릭 링크15개를 보존했다. 상세는 validation §25를 따르며 좁힌 통과로 결합 실패/성능 문제를 닫지 않는다.
+- 다음은 이번14실패의 좁힌 진단과 업무 review/router 결정 보존·review 단계 완료, P3-I 기존 code/finalization 사람 확인·원래 해제 기록 조회/재개, P4/P5 명시 workflow 진입·관측 수명/report·usage summary, 전체 P3 gate와 승인된 이후 계획이다. API를 화면 완료로 표시하지 않는다. 합성 후속은 새 승인 불필요다.
+- P3-L 결합321개/집중44개 실패와40ms/manifest1초·공유4초·250ms/H100ms/I3초·관측 성능 미평가도 계속 남는다. 무가설 전체 반복·기준/동시 설정 완화·후속 좁힌 통과로 닫지 않는다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·기존 미커밋과 실제 모델/전송·비용·외부 서비스/기기/계정/사용자 브랜치 반영·게시 경계를 유지한다. 여러 구현·실패 회귀·검증을 마친 작업 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 확인 후 편집을 멈춘다.
+
+### Workflow P3-N 통합 후보 검증·검토 근거 연결과 나머지 인계 (2026-12-07)
+
+- 전체 Git candidate/원래 review attempt의 고정 검증과 typed 결과·사람 확인 복구를 기존 runner slot에 연결했다. 후보 미해결은 새 code/candidate 모두 차단하며 원래 ID/결과는 보존한다. 기존 code JSON/API·schema/wire/Package는 유지했다. **P3 전체와 UI는 미완료**다. [P3-N 결과](../workflow-mvp-validation.md#24-p3-n-통합-후보-검증검토-근거-연결-2026-12-07), WORKFLOW-069, backlog 최신 절을 먼저 읽는다.
+- 후보 검증 전체 결과를 필수 review manifest에 묶고 GO 직전/재조회에 record digest·directory identity를 대조한다. 새 assessment는 현재 runtime review의 자격 조회이며 모델 accept로 검증 실패/누락을 면제하지 않는다. 업무 승인·disposition 저장·review 단계 완료·자동 후보 orchestration은 아직 아니다.
+- 신규9개 포함 최종 관련 **69 tests/140.510초/exit0·실패/skip0**이다. 새 candidate와 기존 code runner의 실제 부모 SIGKILL 각각7경계를 포함한다. 첫69개 결합의 새 취소 시험1개/2issues는 snapshot 준비가 실행 시작5초 대기에 포함된 문제였고 새 시험만 준비/실행 관측과 실패 cleanup을 분리했다. 제품 timeout·기존 기준·동시 설정은 유지했다. release/보존 최종 결과는 validation §24를 따른다.
+- 다음은 자동 candidate validation의 최초 선택/제출 기록·복구 orchestration, 업무 review/router의 결정 보존·단계 완료, P3-I 사람 확인/원래 해제 기록 조회·재개, P4/P5 명시 workflow 진입·관측 수명/report·usage summary, 전체 P3 gate와 승인된 이후 계획이다. API만 구현하고 화면 완료로 표시하지 않는다. 합성 후속은 새 승인 불필요다.
+- P3-L 결합321개/집중44개 실패와 40ms/manifest1초·공유4초·250ms/H100ms/I3초·새 관측 성능 미평가는 유지한다. 이번 관련 통과를 해결 근거로 쓰거나 무가설 전체 반복/기준 완화로 닫지 않는다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·기존 미커밋을 유지한다. 실제 모델/추가 전송·비용·외부 서비스/기기/계정·사용자 브랜치 반영/게시 경계도 유지한다. 여러 구현·회귀를 마친 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 검사 후 편집을 멈춘다.
+
+### Workflow P3-M 사용량 조회·측정 연결과 나머지 P3 인계 (2026-12-07)
+
+- `WorkflowUsageMeasurement`가 원래 전체 시도의 usage를 조회해 Codex/Claude별로 집계하고 기존 trial 측정값에 연결한다. 실패·취소·retry·무효화된 후손의 소모를 보존하며 누락/조회 오류/overflow/다른 binding·변경된 snapshot을 구분한다. 종료·전체 슬롯 반환·usage 정산 전의 trial은 예비 coverage다. **P3 전체는 미완료**이며 UI/actual 계측은 구현하지 않았다. [P3-M 결과](../workflow-mvp-validation.md#23-p3-m-사용량-조회측정-연결-2026-12-07), WORKFLOW-068, backlog 최신 절을 먼저 읽는다.
+- 신규11개 포함 최종 관련 **93 tests/11.815초/exit0·실패/skip0**이다. release/최종 보존 결과는 validation §23을 따른다. 기존 source1의 내부 snapshot 조회·신규 source/test 각1·문서6만 변경했다. schema/wire/Package·일반 실행/주기 관측은 그대로다.
+- P3-L의 기존3실패는 원래 좁힌3개 통과와 GO 직후1ms 경합8표본에서 재현되지 않았다. 임시 시험은 정확히 복원했고 원인은 미확정이다. 기존321개/44개 실패·공유4초 예산·40ms/manifest1초·250ms/H100ms/I3초·usage/관측 성능 미평가를 후속 통과로 닫지 않는다. 무가설 전체 반복/기준 완화는 없다.
+- 다음은 UI 관측 수명/report·새 summary 표시·사람 확인/원래 해제 기록 조회·재개·업무 review/router·통합 candidate validation/전체 P3 gate와 승인된 이후 계획이다. UI는 정본 P4/P5와 연결하며 API 구현만으로 화면 완료라고 하지 않는다. 합성 후속은 새 승인 불필요다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·모든 기존 미커밋을 유지한다. 실제 모델/추가 전송·비용·외부 서비스/기기/계정·사용자 브랜치 반영/게시 경계도 유지한다. 여러 조사·구현·회귀를 마친 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-L 승인 종료 순서·응답 부모 종료와 나머지 P3 인계 (2026-12-07)
+
+- 종료 지연이 승인 writer 무효화를 막는 순서 결함을 수정하고, provider 응답의 실제 부모 SIGKILL10경계를 검증했다. **P3 전체는 미완료**다. [P3-L 결과](../workflow-mvp-validation.md#22-p3-l-종료-순서-조사provider-응답-부모-종료-2026-12-07), WORKFLOW-067, backlog 최신 절을 먼저 읽고 과거 검토/P0~P3-K 전문을 반복하지 않는다.
+- 앱 종료/workspace drain은 closing/draining 설정 → 메모리 writer 무효화 → job 취소/소유 자식 stop 순서다. DB가 손상돼도 queued answer를 취소하고 tail 재전송을 막는다. 준비 재개 시 draining이면 GO를 금지한다. 원래40ms/manifest1초·제품 timeout·복원 PID 무신호·schema/wire 경계는 유지했다.
+- 승인/비밀 질문의 claim 전후·write 전후·settlement 뒤 실제 부모 SIGKILL을 각각 확인했다. pending invalidation/notDispatched/unknown/written을 구분하고 원래 command/revision/epoch/binding을 유지한다. 응답0/1회·비밀 원문 비저장·이전 epoch 비밀 재전송 금지·새 commandID 차단을 검사했다. 실제 전원 차단·write syscall 도중 partial crash·actual provider는 검증하지 않았다.
+- 마지막 확장 결합은 **321개 중318통과·3실패/6issues/130.788초**다. 신규 순서와10 crash 경계는 통과했으나 기존 관측 loop(report1), GO 경계 복구(acceptedNotDispatched), 대량 출력(unknown/출력0) 실패를 별도 보존한다. 최종44개 집중도43통과·1실패/2issues이며 afterGO 실제 도달 뒤 child unknown/슬롯 보존이었다. 그룹 진단 추가 뒤 좁힌2개는 통과했으나 원인 미확정이다. release3제품/서명은exit0·warning0이다. 자세한 결과는 validation §22를 따른다. **전체 통과/성능 해결로 표시하지 않는다.** 과거40ms/manifest1초와250ms/H100ms/I3초도 미해결이다.
+- 계측상 관측 loop는 준비/설정3.398초와 관측0.911초가 같은4초 예산을 소비했다. 원래4초를 유지하고 실패 진단만 남겼다. GO의 실제 도달 checkpoint/시각과 출력의 원래 오류 진단도 추가했다. 다음 조사는 이 자료를 이용하며 무가설 전체 반복·후속 집중 통과로 닫지 않는다. 수정한 신규 시험만 readiness와 승인 대기의3초 마감을 분리하고 실패 cleanup을 추가했다.
+- 다음은 좁힌 실패 조사와 UI 관측 수명/report·usage 측정·P3-I 사람 확인/원래 기록 조회·재개·업무 review/router·통합 candidate validation/전체 P3 gate 뒤 승인 계획이다. 합성 후속에 새 승인 질문은 필요 없다. 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·기존 미커밋과 실제 모델/전송/비용/외부 서비스·기기·계정/반영·게시 경계를 유지한다. 여러 구현·회귀 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 이 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-K provider 요청 귀속·응답·복원과 나머지 P3 인계 (2026-12-07)
+
+- provider 승인/질문의 원래 업무 귀속·정확 응답·receipt-only 복원 조회 단위를 연결했다. **P3 전체는 미완료**다. [P3-K 결과](../workflow-mvp-validation.md#21-p3-k-provider-승인질문-귀속과-응답복원-2026-12-07), WORKFLOW-066, backlog 최신 절을 먼저 읽고 이전 Claude 검토/P0~P3-J 전문을 반복하지 않는다.
+- 새 `WorkflowRequestRouter`는 provider 전용이다. Runtime의 원래 승인/receipt를 한 revision에서 읽고 binding/원래 command·epoch·project/workflow/attempt/run/session/정확 scope를 대조한다. Workflow에는 참조/digest/상태와 optional runtimeRevision만 저장하며 본문/답변 정본을 복제하지 않는다. 같은 ID의 다른 프로젝트·변경 응답·동시 결정·stale/기한/중단을 거절하고 답변 원문을 저장하지 않는다.
+- 원래 commandID/snapshot을 유지한 재요청은 기존 receipt를 읽는다. `written`/`unknown`은 결과 미확인, `observed`는 transport 관측이며 업무 성공이 아니다. 복원 pending invalidation/dispatching unknown과 비밀 답변 이전 epoch 재전송 금지를 유지한다. 이미 알려진 승인/binding 누락은 오류이고 늦은 관측으로 요청을 다시 열지 않는다. 새 승인 응답의 실제 부모 SIGKILL/전원 내구성은 이번 journal 상태 주입·재열기 시험과 구분한다.
+- 경고 정리 전 마지막 관련 결합294 tests는293통과·1실패·skip0(127.193초)이며 신규13개는 모두 통과했다. 미사용 변수 정리 뒤 최종 소스의 요청/복원 집중31 tests는8.444초/exit0이다. 실패는 기존 승인 종료40ms 단언이며 단독1개/0.108초는 통과했지만 원인은 미확정이다. release3제품/ad-hoc·strict 서명은exit0·warning0이고 허용 소스4·시험1·문서5 외455개 hash와 이전 문서 본문을 보존했다. 상세는 validation §21과 `.build/workflow-mvp-p3k-20261207/`의 최종 로그를 따른다. **결합에서 기존 승인 종료40ms 단언 실패가 관측되어 전체 통과로 표시하지 않는다.** 원인/성능은 미확정이며 단독 통과로 닫지 않는다. 기존 manifest1초 poll 실패도 별도로 남는다. 이전250ms·H100ms·I3초 timeout·usage/새 관측 영향은 유지한다.
+- 기존 후손 복구 시험의 4초 자연 수명 가정은 두 결합에서 올바른 exited 관측을 실패시켰다. 그 fixture만 명시 release 파일까지 살아 있도록 고쳤다. 기존 해제 거절/결과 보존 단언·종료 뒤6초 대기와 제품 runner/timeout은 그대로다. 신규 두 프로젝트 fixture는 각0700 디렉터리 안 실행 파일, 관측 시험은 실제 runtime 요청 등록 후 단일 observe를 사용한다.
+- 다음은 새 미해결의 좁힌 조사, provider 응답 경계 실제 부모 종료 검증, UI 관측 수명/report·usage 측정·P3-I 사람 확인/원래 기록 조회·재개·업무 review/router와 통합 candidate validation/전체 P3 gate 뒤 승인 계획이다. 합성 후속에 새 승인 질문은 필요 없다. provider router를 계획/merge/복구 승인으로 재해석하지 않는다.
+- 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·모든 기존 미커밋을 유지한다. 새 개발 worktree·subagent·Git 게시·배포/실제 모델·추가 개인 전송·비용·서비스/기기/계정 경계는 유지한다. 여러 구현·회귀를 마친 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 이 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-J 사용량 관측·보존·귀속·나머지 P3 인계 (2026-12-07)
+
+- 합성 provider의 사용량 관측/collector와 원래 attempt 귀속 단위를 구현했다. **P3 전체는 미완료**다. [P3-J 결과](../workflow-mvp-validation.md#20-p3-j-사용량-관측보존귀속-2026-12-07), WORKFLOW-065, backlog 최신 절을 먼저 읽고 이전 Claude 검토/P0~P3-I 전문을 반복하지 않는다.
+- 신규 `WorkflowUsageCollector`는 Codex 누적 total/last를 합산하지 않고, Claude 최종 input/cache 생성/cache 읽기만 전체 입력으로 합친다. reasoning은 output에 다시 더하지 않는다. 원래 숫자/필드 이름·scope·counter epoch·시각·source digest와 등록/원래 command를 포함한 binding digest·dispatch·runtime storage/epoch/run/generation을 보존한다. 같은 provider 세션/turn 이름도 다른 프로젝트에 귀속하지 않는다.
+- 알림 수집은 64표본 메모리 버퍼에 한정하고 승인 writer에서 I/O/actor 대기를 하지 않는다. `usage.json`은 준비 전·주기 관측·collect 반환/실패 때 저장하며 live writer의 누락/교체를 덮어쓰지 않는다. 복원 `usage(dispatch)`는 원래 기록을 읽고 source/journal/generation/session을 대조한다. legacy/누락은 nil이며 사용량 0이 아니다. crash 직전 미저장 알림과 전체 provider 집계 범위는 보증하지 않는다.
+- 누락/부분/잘못된 숫자·overflow·counter reset·초기/최종 경계 미확인은 unknown/partial로 남긴다. 실패한 Claude 실행의 보고 소모도 보존한다. Codex thread 설정은 `reportedModel`이며 실효 모델로 확정하지 않는다. Claude `modelUsage` key도 실효 모델 근거가 아니다. source/완전성은 synthetic oracle이며 actual CLI/과금/전체 모델 소모로 승격하지 않는다.
+- 최종 관련 **281 tests 통과**, 실패/skip0, **123.818초**다. `.build/workflow-mvp-p3j-20261207/final-combined.log`가 근거다. release 3제품/ad-hoc·strict 서명 exit0, warning0이다(`final-release.log`). 신규16시험은 누적·부분/잘못된 숫자·빈 세션·범위·모델·두 프로젝트·복원/손상·실패 비용을 다룬다. 기존463개 중 허용 소스4·문서5 외454개 hash와 이전 문서 본문을 보존하고 신규 소스1·시험1을 추가했다.
+- 다음은 provider 승인/질문의 정확한 업무 귀속·응답/복원, UI 관측 수명/report·P3-I 사람 확인/원래 기록 조회·재개·review/router·통합 candidate validation과 전체 P3 gate 뒤 승인 계획이다. 사용량 보고를 UI/측정 집계로 연결하고 nil/불완전 coverage를 0으로 취급하지 않는다. `.usage` capability는 아직 광고하지 않는다. 합성 후속에 새 승인 질문은 필요 없다.
+- 기존250ms 초과/관측 영향·H100ms 관측 성능·I의4개/8issues 3초 timeout은 별도 미해결이다. 이번 통과와 새 collector의 구조로 원인/성능 해결을 주장하지 않는다. 같은 checkout/단일 agent·HEAD `b042386`/branch `feat/codex-collection-probe`·미커밋을 유지했다. 새 개발 worktree·subagent·Git 게시·배포/실제 모델·추가 개인 전송·비용·서비스/기기/계정 경계는 유지한다. 여러 구현/회귀를 마친 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 이 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-I runner 복구·명시적 제출 해제·나머지 P3 인계 (2026-12-07)
+
+- runner 자체 부모 SIGKILL 7경계와 미해결 runner/finalization 제출의 명시적 사람 확인 API를 구현·검증했다. **P3 전체는 미완료**다. [P3-I 결과](../workflow-mvp-validation.md#19-p3-i-runner-부모-종료명시적-제출-해제-2026-12-07), WORKFLOW-064, backlog 최신 절을 먼저 읽고 이전 Claude 검토/P0~P3-H 전문을 반복하지 않는다.
+- `WorkflowValidationRecovery`의 typed snapshot/확인/해제와 runner `recovery`·`confirmTermination`·`terminationRelease`, orchestrator `recovery`·`confirmAbandonment`를 추가했다. 원래 record/선택/결과는 보존하고 별도 해제 기록으로 다음 **새 ID**만 진행시킨다. 확인은 실제 로컬 사람의 종료 확인용 API이며 자동 호출·검증 성공·retry·provider 슬롯 반환이 아니다. UI 연결은 후속이다.
+- 복원 PID/PGID에는 종료 신호를 보내지 않는다. 살아 있는 리더뿐 아니라 리더 종료 뒤 같은 boot의 남은/조회 불가 그룹도 해제를 거절한다. boot/identity 불명은 unknown을 유지하고 명시적 사람 확인 없이 해제하지 않는다. 오래된 snapshot·다른 binding·손상·active 누락은 거절한다.
+- finalization 포기를 먼저 불변 저장한 뒤 미해결 runner ID를 해제한다. 중간 실패 후 원래 snapshot/확인으로 이어가며, 미해결이 남으면 다른 attempt도 막힌다. 이미 통과한 검증 evidence는 유지하고, 완료 sidecar/업무 결과가 있는 attempt는 포기 처리하지 않는다. 선택이 있는 진행 파일 누락은 확인할 수 있지만 최초 선택 누락/손상은 우회하지 않는다.
+- 최종 코드의 관련 **265 tests 통과**, 실패/skip 0, **123.000초**다. 실제 runner 부모 SIGKILL 7경계가 포함된다. 실제 전원 손실/재부팅은 수행하지 않았고 기존 fsync/rename 계약을 전원 차단 내구성 보증으로 확대하지 않는다. `.build/workflow-mvp-p3i-20261207/final-combined.log`와 validation §19가 근거다. release 3제품/ad-hoc·strict 서명 exit0, warning0이다(`final-release.log`). 기존459개 중 허용 소스3·시험1·문서5 외450개 hash와 이전 문서 본문을 보존했고 신규 소스1·시험3개를 추가했다.
+- **새 미해결:** `focused.log`의 집중36 tests에서 4개/8 issues가 3초 timeout·출력 없음으로 실패했다. 좁힌5 tests와 임시 계측38 tests, 최종 결합265 tests는 통과했지만 원인은 미확정이다. 계측48표본 GO→수집 최대117.692ms는 실패를 재현한 자료가 아니다. 제품 timeout/종료 guard·동시 기준을 완화하지 않았고 계측 소스는 제거했다. 기존250ms 초과/관측 영향·H100ms 관측 성능 미평가와 별도로 보존한다.
+- 다음은 이 timeout의 필요 시 좁힌 계측/가설 검증과 usage observer/collector·provider 승인/usage 귀속, UI 관측 수명/report·사람 확인/review/router·통합 candidate validation 및 전체 P3 gate다. 승인된 이후 계획도 계속하며 합성 후속에 새 승인 질문은 필요 없다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 기존 미커밋을 보존한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/추가 개인 전송·비용·기기/서비스/계정·사용자 브랜치 반영/게시 경계는 유지한다. 긴 구현·실패 회귀 단위 경계에서 사전 허용된 local/xhigh 새 채팅으로 이어가며 정확한 컨텍스트 비율은 조회하지 않았다. 최종 보존 검사 후 이 채팅은 편집을 멈춘다.
+
+### Workflow P3-H 자동 finalize·validation 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청을 계속해 **기존 producer attempt의 자동 finalize/고정 validation orchestration 단위**를 구현했다. **P3 전체는 미완료**다. [P3-H 결과](../workflow-mvp-validation.md#18-p3-h-자동-finalizevalidation-orchestration-2026-12-07), WORKFLOW-063, backlog 최신 절과 계획 P3를 읽고 이전 Claude 리뷰/P0~P3-G 전문을 반복하지 않는다.
+- 신규 `WorkflowArtifactOrchestrator.finalizePending`이 종료된 현재 코드/문서 attempt를 처리한다. 코드는 불변 artifact와 필수 검증 전체의 최초 runner ID/전체 결과 digest를, 문서는 원래 전체 journal 응답/단계별 계약을 기존 bridge finish에 연결한다. 완료 목록에는 실패로 기록한 단계도 포함한다. provider 제출·review 승인·전체 workflow 완료·UI 관측 loop를 대신하지 않는다.
+- 최초 검증 ID 선택을 artifacts에 먼저 고정하고 finalization 진행 파일에 제출 시작/결과 digest를 보존한다. 기록 누락·다른 준비물·미해결 제출은 재실행하지 않는다. 미해결은 같은 workflow의 **다른 attempt/재시도 검증도 차단**한다. 현재성/중단/기한은 GO 직전과 실행 중 100ms 간격으로 확인하며 소유 검증 자식만 중단한다. 복원 PID를 signal하지 않는다.
+- 신규 시험 11개 포함 최종 관련 **253 tests 통과**, 실패/skip 0, **107.986초**다. release 3제품/ad-hoc·strict 서명 exit 0, release warning 0. `.build/workflow-mvp-p3h-20261207/final-combined.log`·`final-release.log`와 validation §18을 따른다. 최초 결합의 준비 대기/취소 순서 및 두 번째 결합의 취소 우선 전달 결함은 별도 실패 로그와 결정적 회귀로 남겼다.
+- 기존 소스 2개(`OwnedProcess`, `WorkflowValidationRunner`)와 기존 시험 1개의 취소 대기 순서만 변경했다. 신규 소스/시험 각 1개다. runtime schema 6/업무 schema 1·모바일 DTO·Package와 이전 binding/원래 근거/예산·후손 invalidation을 유지한다. 기존 457개 중 허용한 소스·시험 3개/문서 5개 외 **449개 hash**와 이전 문서 본문을 보존했다.
+- **다음은 runner 자체 부모 SIGKILL/전원 손실 범위·미해결 runner 및 finalization 제출 해제/사람 확인 → usage observer/collector·provider 승인/usage 귀속 → UI 관측 수명/report·review/router와 전체 P3 gate**다. 이후 승인 계획도 계속하며 합성 후속에 새 승인은 필요 없다. H의 checkpoint 예외/재열기는 실제 runner 부모 SIGKILL 검증이 아니다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 미커밋을 유지한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 전송·비용·기기/서비스/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**은 유지한다. 여러 구현·회귀를 마친 단위 경계에서 AGENTS.md의 사전 허용에 따라 local/xhigh 새 채팅으로 이어간다. 정확한 컨텍스트 비율은 조회하지 않았고 이 채팅은 최종 보존 검사 후 편집을 멈춘다.
+
+### Workflow P3-G 문서·혼합 DAG·현재 candidate 검토 연결 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-G 문서 typed artifact·혼합 DAG·현재 candidate/read-only 검토 binding 연결 단위**를 구현했다. **P3 전체는 미완료**다. [P3-G 결과](../workflow-mvp-validation.md#17-p3-g-문서혼합-dag현재-candidate-검토-연결-2026-12-07), WORKFLOW-062, backlog 최신 절과 계획 P3를 읽고 이전 리뷰/P0~P3-F를 반복하지 않는다.
+- 신규 소스 5개는 Core `WorkflowDocument`, Runtime `WorkflowDocumentArtifact`·`WorkflowDocumentBridge`·`WorkflowCandidateBridge`·`WorkflowRuntimeRecordStorage`다. 기존 artifact/bridge/Codex/Claude/runtime binding 5개만 연결했고 새 시험은 3개 파일이다. 문서 계약·출력 schema는 승인 단계별 ID로 고정하며 전체 journal 응답을 검사한다. 구조 검사는 내용 승인과 다르다.
+- 문서는 코드 commit 없이 상속 input OID/ref를 보존한다. 문서/코드 chain·diamond·document sink와 현재 전체 producer 결과의 candidate/필수 검토 입력을 연결했다. 원래 completion·runner 실행 ID/digest·문서 계약과 최신 attempt를 확인하고 GO 직전에도 재검사한다. `currentReviewResult`는 현재 normalized 응답 조회이며 review 단계 완료/지적 처리·통합 candidate validation·승인·workflow 완료는 하지 않는다.
+- 전송 한도 내 packet이 binding에 중복 직렬화되어 약 110 KiB가 되는 결함을 고쳤다. 기존 64 KiB 파일 한도는 유지하고 큰 binding만 16 KiB 조각/전체 digest, 최대 512 KiB로 보존한다. 기존 inline 기록을 읽고 원래 command/hash/epoch·unknown 슬롯·journal/child identity를 유지한다. runtime schema 6/업무 schema 1·모바일 DTO·Package는 그대로다.
+- 최종 관련 **242 tests 통과**, 실패/skip 0, **95.860초**이며 신규는 12 tests다. `.build/workflow-mvp-p3g-20261207/final-combined.log`와 validation §17이 근거다. release 3제품/ad-hoc·strict 서명 exit 0, release warning 0이다. 허용 소스 5개·문서 5개 외 착수 439개 hash와 이전 문서 본문을 보존했고 새 소스 5개·시험 3개만 추가했다. 최종 보존 근거는 같은 절을 따른다.
+- **다음은 나머지 P3**: 자동 finalize/validation orchestration → runner 자체 부모 종료/미해결 활성 실행 해제·사람 확인 → usage observer/collector·provider 승인/usage 귀속 → UI 관측 수명/report·review/router와 전체 P3 gate다. 이후 승인 계획도 계속하며 합성 후속에 새 승인은 필요 없다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 기존 미커밋을 유지한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 자료·비용·서비스/기기/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**은 유지한다. 이 단위 경계에서 사전 승인된 local/xhigh 새 채팅으로 인계하며 정확한 컨텍스트 비율은 조회하지 않았다. 기존 채팅은 최종 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-F 코드 산출물 연결 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-F 코드 artifact/export·ContextManifest/runtime dispatch·고정 runner evidence 연결 단위**를 구현했다. **P3 전체는 미완료**다. [P3-F 결과](../workflow-mvp-validation.md#16-p3-f-코드-산출물runtime검증-근거-연결-2026-12-07), WORKFLOW-061, backlog 최신 절과 계획 P3를 읽고 이전 Claude 리뷰/P0~P3-E를 반복하지 않는다.
+- 새 소스/시험은 `WorkflowArtifactBridge`·`WorkflowArtifactBridgeTests`다. 기존 `WorkflowArtifacts`·`WorkflowRuntimeBinding`·`WorkflowCodexAdapter`·`WorkflowCoordinator`에 선택형 연결을 추가했다. runtime schema 6/업무 schema 1·모바일 DTO·Package·기존 시험과 기존 호출 기본값을 유지한다.
+- 최초 준비물/지침·선택 경로를 sidecar에 고정하고 실제 Git export·깨끗한 작업 공간·등록 executable을 대조한 뒤 runtime에 묶는다. GO 직전과 코디네이터 최종 CAS 직전에 현재 attempt/선행·stale/retry/timeout/기한을 다시 확인한다. binding은 새 예약 전에 열며 원래 command/hash/epoch·journal/child identity·unknown 슬롯/예산·후손 invalidation을 유지한다.
+- `bridge.finish`는 이미 저장된 validation 실행 ID와 전체 결과 digest·필수 ID 전체·정확한 artifact/재귀 선행 ref·runtime 종료/성공·현재 설정을 대조한다. 최초 채택 선택은 별도 completion 기록으로 고정하며 동일 값의 다른 실행 ID로도 교체하지 않는다. 검증 실패/runtime 실패는 단계 실패로 남긴다. 자동 검증 실행·전체 workflow 완료·review 승인·candidate 반영은 하지 않는다.
+- 신규 **10 tests**, 최종 관련 **230 tests 통과**, 실패/skip 0, **39.289초**다. `.build/workflow-mvp-p3f-20261207/final-combined.log`와 validation §16에 red→green 근거를 남겼다. release 3제품/ad-hoc·strict 서명 exit 0, release warning 0이다. 허용한 기존 소스 4개·문서 5개 외 착수 438개 hash와 이전 맥락 본문을 보존했고 새 소스/시험 각 1개만 추가했다. 필수 export로 아직 없는 파일을 요청한 fixture 오류는 제품 guard를 유지해 바로잡았다.
+- **다음은 나머지 P3**: 문서 typed artifact/문서·코드 혼합 DAG와 현재 artifact 집합의 candidate/검토 binding 연결 → runner 자체 부모 종료/미해결 실행 해제 → usage observer/collector·provider 승인/usage 귀속 → UI 관측 수명/report·review/router와 전체 P3 gate다. 자동 finalize/validation 스케줄링도 현재 저수준 호출 순서에서 후속 연결한다. 이후 승인 계획은 계속하며 합성 후속에 새 승인 질문은 필요 없다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 기존 미커밋을 보존한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 자료·비용·서비스/기기/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**은 유지한다. 여러 실패 회귀·연결 검증 뒤 단위 경계에서 사전 승인된 local/xhigh 새 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 않았고 원 채팅은 최종 보존 검사 뒤 편집을 멈춘다.
+
+### Workflow P3-E 고정 검증 실행기 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-E 합성 고정 명령 validation runner 단위**를 구현/검증했다. **P3 전체는 미완료**다. [P3-E 결과](../workflow-mvp-validation.md#15-p3-e-고정-명령-검증-실행기-2026-12-07), WORKFLOW-060, backlog 최신 절과 계획 P3를 먼저 읽는다. Claude 3회 accept/P0~P3-D를 다시 검토하지 않는다.
+- 새 소스/시험은 `WorkflowValidationRunner`·`WorkflowValidationTests`다. 기존 `WorkflowArtifacts`에 Git 전체 tree bytes 읽기, `WorkflowRegistration`에 pinned digest 내부 재사용, `OwnedProcess`에 부분 로그/exit를 잃지 않는 수집을 추가했다. 기존 `InProcessRuntimeTests` 동시 시작 시험에는 `running` 상태 대기만 더했다. 제품의 revision/busy 판정·runtime schema 6/업무 schema 1·Package/wire DTO는 유지했다.
+- 등록 argv/cwd/허용 locale/timeout·executable/launcher identity/digest를 고정한다. Git commit에서 별도 `.git` 없는 스냅샷을 만들고 입력 bytes/mode·cwd·artifact를 전후 대조한다. READY/GO와 process identity, stdout/stderr 각 16 KiB 원문·raw exit·그룹 종료 확인·timeout/취소·실패 사유를 보존한다. 결과 digest/실효 환경도 대조하며 exit 0만으로 성공하지 않는다.
+- 활성 실행 포인터/intent는 소유 실행 전에 저장한다. 중복 ID는 원래 결과를 반환하고, 미완료/종료 미확인 실행이 남으면 **다른 새 ID도 차단**한다. 복원 PID를 signal하거나 unknown을 자동 해제하지 않는다. runner 자체 부모 SIGKILL/전원 손실·미해결 실행 해제 API는 후속이며 기존 P3-B의 runtime 검증과 구분한다. 역사적 결과와 최신 artifact/stale·완료 판정의 연결도 남았다.
+- 최종 **220 tests 통과**, 실패/skip 0, **33.206초**다(기존 186+신규 15+bootstrap 16+manifest 3). 로그/환경/cwd 변조·잔여 자식 exit 누락·원본 저장 경로 오등록·미해결 새 ID 진입을 음성 회귀로 수정했다. 기존 동시 시작 시험의 준비→실행 revision 경합은 실제 `running` 조건 대기로 바로잡았다. `.build/workflow-mvp-p3e-20261207/final-combined.log`와 validation §15를 따른다. 최종 release 3제품/ad-hoc·strict 서명 exit 0, release warning 0이다. Debug PCM cache 경고는 별도로 남는다.
+- **다음은 나머지 P3**: artifact/export와 ContextManifest/runtime dispatch·고정 runner evidence 연결(현재 attempt/stale/후손 invalidation·문서 typed artifact/혼합 DAG 포함) → usage observer/collector·provider 승인/usage 귀속 → UI 관측 수명/report·review/router와 전체 P3 gate다. 이후 승인 계획도 계속한다. 합성 후속에 새 승인을 요구하지 않는다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 기존 미커밋을 보존한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 자료 전송·비용·기기/서비스/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**은 유지한다. 여러 구현·회귀 뒤 단위 경계에서 사전 승인된 local/xhigh 새 채팅으로 인계한다. 정확한 컨텍스트 비율은 조회하지 않았고 원 채팅은 최종 점검 뒤 편집을 멈춘다.
+
+### Workflow P3-D Git artifact 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-D 합성 Git artifact·계보·allowlist export 단위**를 구현/검증했다. **P3 전체는 미완료**다. [P3-D 결과](../workflow-mvp-validation.md#14-p3-d-합성-git-artifact계보allowlist-export-2026-12-07), WORKFLOW-059, backlog 최신 절과 계획 P3를 먼저 읽는다. Claude 3회 최종 accept/P0~P3-C를 다시 검토하지 않는다.
+- 새 제품 소스는 Runtime `WorkflowArtifacts`·`WorkflowGit`, 새 시험은 `WorkflowArtifactTests`다. 기존 제품 소스/시험·Package·runtime schema 6/업무 schema 1을 수정하지 않았다. 기존 미커밋과 binding/복구/슬롯/예산 계약은 보존했다.
+- private 임시 synthetic 저장소만 등록한다. repository/common Git/admin/objects/refs identity·source clean/branch/base·config·Git 버전/옵션을 확인하고 기존 `WorkspaceLease`의 같은 lockDirectory로 root/common Git을 잠근다. UUID별 detached 공간, 기록된 입력 parent의 불변 commit/ref, 위상 순서/Step ID 정렬·merge-base/전략/parent OID를 저장한다. worker commit은 최종 tree로 정상화하며 다른 재시도의 공통 조상 혼합은 차단한다.
+- 전체 diff와 before/after UTF-8 bytes를 **Git 객체**에서 export한다. 모든 변경 경로 allowlist·base/candidate/target OID·binary/24 KiB 제한을 검사하고 필수 `.diff` ContextManifest 입력을 만든다. 아직 고정 runner의 실제 validation evidence 생성이나 runtime dispatch/업무 완료로 자동 연결한 것은 아니다.
+- 현재 candidate는 **implementation-only 계획**의 전체 artifact 집합과 code sink를 합성한다. 문서 typed artifact/혼합 DAG·최신 attempt/stale 판정은 후속 workflow 연결 책임이다. `.gitattributes`/추가 local config/특수 파일 등 보수적 미지원 범위와 외부 Git 동시 변경 한계는 validation §14에 명시했다. actual gate를 열지 않는다.
+- 최종 **186 tests 통과**(기존 166+새 20), 실패/skip 0, **25.395초**다. release 3제품/ad-hoc·strict 서명 exit 0, release warning 0. `.build/workflow-mvp-p3d-20261207/final-combined.log`·`final-release.log`·최종 보존 기록을 따른다. Debug PCM cache 경고는 별도로 남는다.
+- **다음은 나머지 P3**: 고정 validation runner의 소유 실행/정확한 artifact digest·timeout/취소/로그/실패 evidence → artifact/export와 ContextManifest/runtime dispatch 연결 → usage observer/collector·provider 승인/usage 귀속이다. UI 관측 수명/report·검토 gate/router도 남았고 전체 P3 gate 뒤 이후 승인 계획을 계속한다. 합성 후속에 새 승인을 요구하지 않는다.
+- 같은 checkout/단일 agent, HEAD `b042386`/branch `feat/codex-collection-probe`와 모든 미커밋을 유지한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 전송·비용·기기/서비스/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**을 유지한다. artifact 단위의 여러 구현·회귀 뒤 사전 승인된 local/xhigh 새 채팅으로 인계하며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 점검 후 편집을 멈춘다.
+
+### Workflow P3-C 역할·입력·검토 완료·나머지 P3 인계 (2026-12-07)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-C 역할별 합성 adapter·ContextManifest·normalized review 단위**를 구현/검증했다. **P3 전체는 미완료**다. Claude 문서 3회 최종 accept/P0~P3-B를 다시 요청하지 않는다. [P3-C 결과](../workflow-mvp-validation.md#13-p3-c-역할별-adapter입력검토-경계-2026-12-07), WORKFLOW-058, backlog 최신 절과 계획 P3를 먼저 읽는다.
+- 새 제품 소스 5개는 Core `WorkflowContext`·`WorkflowReview`, Runtime `WorkflowCodexAdapter`·`WorkflowClaudeReviewer`·`WorkflowReadOnlySandbox`다. 기존 `WorkflowRuntimeBinding`에 optional adapter/context/review binding과 결과 조회를 연결하고 `OwnedProcess`에 stdin EOF 메서드만 추가했다. 기존 runtime schema 6/업무 schema 1/모바일 DTO/Package/legacy guard를 유지했다.
+- manifest는 목표·필수 지침/버전·선택 입력의 ID/hash/UTF-8 bytes·생략·선행 artifact 참조를 보존한다. 전체 32 KiB 제한을 넘으면 자르지 않고 거절한다. dispatch의 프로젝트/작업/attempt/role/plan·목표·원래 artifact와 실제 저장 계획의 canonical JSON을 대조한 뒤 전송한다. **Git에서 파일을 export하거나 base/candidate OID를 실증한 단계는 아니다.**
+- Codex 계획/회고는 read-only/never, 구현은 workspace-write/on-request다. 기존 provider의 구독·정책·MCP handshake와 새 세션을 재사용한다. Claude는 고정 JSON schema·도구 0개·설정 배제 flags·attempt별 session ID·stdin/EOF를 사용한다. 합성 OS sandbox는 파일 쓰기/네트워크/프로젝트 자료 추가 읽기를 차단하고 pinned fixture·시스템 runtime 읽기만 허용한다. 실제 CLI·관리 설정·구독 검증과 actual gate는 그대로 차단이다.
+- 검토는 binding/coverage/필수 검증·지적 처리를 따로 평가하며 `accept`/exit 0만으로 완료되지 않는다. 사람 기각도 **정확한 검토 결과 digest**에 묶는다. 원시 응답을 별도 저장하고 `reviewResult`는 성공한 정확한 runtime/session·journal에 저장한 전체 normalized 응답과 일치할 때만 반환한다. 결과/검증을 workflow 완료로 자동 반영하는 UI/router는 아직 없다.
+- 최종 **166 tests 통과**, 실패/skip 0, **14.723초**다. 기존 P3-B 결합 151 + 새 15다. `.build/workflow-mvp-p3c-20261206/final-combined.log`와 validation §13을 따른다. release 3제품·ad-hoc/strict 서명 exit 0, release warning 0이며 보존 점검도 통과했다. Debug PCM cache 경고는 별도로 남는다.
+- **다음은 나머지 P3**: N개 artifact 공간/common Git identity·WorkspaceLease/불변 commit/ref와 실제 allowlist export → 고정 검증 runner → usage observer/collector·provider 승인/usage 귀속과 좁은 합성 gate다. Core review gate는 제공된 validation evidence를 검사할 뿐 테스트를 실행하지 않는다. `pollRuntime`의 UI 수명/report 연결도 남았다.
+- 같은 checkout/단일 agent, HEAD `b042386`, branch `feat/codex-collection-probe`와 모든 미커밋을 보존한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 전송·비용·서비스/기기/계정·사용자 브랜치 반영/게시와 **250ms 초과/관측 영향 미해결**을 유지한다. 여러 구현·회귀 뒤 단위 경계에서 local/xhigh 새 채팅으로 인계하며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 인계 후 편집을 멈춘다.
+
+### Workflow P3-B 복구·관측 완료·나머지 P3 인계 (2026-12-06)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속해 **P3-B runtime 복구·주기 관측 단위를 검증**했다. **P3 전체는 미완료**다. Claude 3회 최종 accept/P0/P1/P2/P3-A를 다시 검토 요청하지 않는다. [P3-B 결과](../workflow-mvp-validation.md#12-p3-b-부모-종료-복구주기-관측-2026-12-06), WORKFLOW-057, backlog 최신 절과 계획 P3를 먼저 읽는다.
+- 제품 수정은 `WorkflowModels`·`WorkflowRuntimeRecovery`·`WorkflowRuntimeBinding`·`WorkflowCoordinator` 4개다. workflow 드라이버 호출/runtime 제출 경계를 optional `runtimeSubmissionNeverStarted`로 분리했고, 재시작 unknown의 완전 미dispatch 이력·루트 교체 후 소유 중단·실패한 timeout 중단 재시도를 보강했다. schema 1/기존 runtime schema 6/모바일 DTO/Package/legacy guard는 유지했다.
+- `WorkflowObservationDriver`·`pollRuntime(now:)`·`observeContinuously`를 추가했다. 기존 held 명령만 관측하고 신규 제출은 하지 않는다. 관측 시작 revision, 프로젝트별 오류, deadline 우선 처리, 중복 poll/loop 차단과 호출자 Task 취소를 유지한다. 기본 1초 간격이며 UI 시작/report 영속화는 후속이다. 실제 성능·250ms gate를 통과했다는 의미는 아니다.
+- 최종 **151 tests 통과**, 실패/skip 0, **13.906초**다. P3-A 결합 138 + 신규 9 + 기존 승인 journal/부모 종료 추가 4다. release 3제품·ad-hoc/strict 서명 exit 0, release warning 0. `.build/workflow-mvp-p3b-20261206/final-combined.log`·`final-release.log`와 보존 검사가 근거다. Debug PCM cache 경고는 별도로 남는다.
+- 별도 Swift 시험 프로세스에서 **부모 SIGKILL 7경계**와 재열기를 실행했다. 미제출/unknown/준비 자식 종료/GO 직전·직후/종료 후 업무 반영 전을 확인했고, 복원된 생존 PID에 interrupt를 요청해도 signal하지 않았다. receipt 접수 직후는 prepare 경합을 단일 결과로 강제하지 않았다. 전원 손실 시험, provider 승인/usage/actual adapter 검증으로 확대하지 않는다. journal 손상 조회 오류는 명령/슬롯을 보존한 뒤 합성 DB 복원 후 재조회했다.
+- **다음은 나머지 P3**: 역할별 Codex/read-only Claude adapter·ContextManifest 전송 경계·normalized review → N개 artifact 공간/common Git identity·WorkspaceLease/불변 commit/ref → 고정 검증 runner·usage observer/collector. 그 뒤 전체 P3 gate와 이후 승인된 계획을 계속한다. 현재 generic 실행은 synthetic implementation뿐이다. 제품/합성 후속에 새 승인을 요구하지 않는다.
+- 같은 checkout/단일 agent, branch `feat/codex-collection-probe`, HEAD `b042386`와 모든 미커밋을 보존한다. 새 개발 worktree·subagent·commit/push/PR/merge·배포는 없다. 실제 모델/개인 자료·비용·기기/서비스/계정·사용자 브랜치 반영/게시와 기존 **250ms 초과/관측 영향 미해결**을 유지한다.
+- 여러 runtime 결함과 부모 종료/관측 검증을 마친 단위 경계에서 사전 허용된 같은 프로젝트 local/xhigh 새 채팅으로 이어간다. 정확한 컨텍스트 비율은 조회하지 않았다. 전체 이력 fork 없이 이 절·WORKFLOW-057·validation §12 경로/새 요청만 전달하며 원 채팅은 최종 보존 점검 뒤 편집을 멈춘다.
+
+### Workflow P3-A runtime 완료·나머지 P3 인계 (2026-12-06)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”의 **P3 첫 단위(runtime 복구 연결)를 구현/검증**했다. **P3 전체는 미완료**다. Claude 3회 최종 accept/P0/P1/P2를 다시 요청하지 않는다. [P3-A 결과·연결 계약](../workflow-mvp-validation.md#11-p3-a-runtime-복구-연결-2026-12-06), 계획 P3, WORKFLOW-056과 backlog 최신 절을 먼저 읽는다.
+- 새 Runtime 소스 5개는 `WorkflowProviderAdapter`, `WorkflowRegistration`, `WorkflowRuntimeBinding`, `WorkflowRuntimeRecovery`, `WorkflowTrackedExecution`이다. 기존 `InProcessRuntimeHost`에는 receipt/snapshot/이력을 원자적으로 읽는 내부 메서드만 추가했다. 새 시험은 Adapter/RuntimeRecovery 2개다. 기존 runtime schema 6/모바일 DTO/Package/legacy guard와 P1/P2 소스는 유지했다.
+- 최종 **신규 16 + P1/P2 59 + 이전 관련 42 + host/등록 21 = 138 tests 통과**, 실패/skip 0(12.119초). release 3제품/ad-hoc·strict 서명 exit 0, release warning 0이다. Debug PCM cache 경고는 별도로 남는다. `.build/workflow-mvp-p3a-20261206/`의 `final-combined-shutdown.log`, `final-release-shutdown.log`와 보존 결과가 근거다.
+- binding은 **새 attempt 예약 전에 생성**한다. 열 때 존재한 command와 기존 binding은 관측만 하며, binding 없는 복원 intent도 자동 실행하지 않는다. 원래 command/hash/epoch를 유지하고 journal UUID+DB 파일 identity, run/generation, 준비 자식의 identity/종료를 대조한다. P2 expectedCommandRevision/unknown 슬롯/원자 예약/예산/후손 invalidation 계약을 유지한다. 관측 호출의 이력은 최대 64 events/한 페이지이며 긴 이력은 partial이다.
+- 등록은 명시 synthetic 프로젝트·private 임시 공간·실행 파일/launcher identity+digest다. **실행기는 현재 synthetic implementation fixture만 지원**한다. 실제 Codex/Claude/read-only adapter나 ContextManifest 전송 경계는 아니다. 경로가 바뀌어도 이미 소유한 자식 중단은 수행하되 관측 실패를 숨기지 않고, 동시 shutdown도 정리를 기다린다.
+- 두 프로젝트의 출력/runtime ID 분리·동시 12개 중복 제출·재열기·여섯 checkpoint 예외·unknown/부분 이력·파일 교체·종료 경합을 확인했다. exit 0만으로 artifact/검증 성공이 되지 않는다. **workflow 부모 SIGKILL/전원 손실 시험은 아직 아니다.** 승인/usage/실제 Git artifact/UI 연결도 남았다.
+- **다음은 나머지 P3**: runtime 코드 자체 점검 → workflow 부모 사망/조회 오류 복구 보강 → Codex/read-only Claude adapter·ContextManifest/review → N개 artifact 공간/common Git identity/lease·고정 검증 runner·usage collector의 좁은 합성 회귀다. 주기 관측/소유 timeout도 연결한다. 실제 모델·개인 자료/비용·기기/서비스/계정·사용자 브랜치 반영/게시와 250ms 미해결 gate는 유지하며 합성 개발은 새 승인 없이 계속한다.
+- 같은 checkout/단일 agent, HEAD `b042386`, branch `feat/codex-collection-probe`와 모든 미커밋을 보존한다. commit/push/PR/merge·새 개발 worktree·subagent는 없다. 여러 구현/회귀가 누적된 runtime 단위 경계에서 사전 허용된 local/xhigh 새 채팅으로 인계하며 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 점검 뒤 편집을 멈추고, 전체 이력 fork 없이 이 문서 경로/새 요청만 전달한다.
+
+### Workflow P2 완료·P3 새 채팅 인계 (2026-12-06)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”의 **P2 그래프·스케줄러·코디네이터 합성 구현/검증을 완료**했다. Claude 3회 최종 accept/P0/P1을 다시 요청하지 않았다. [P2 결과·연결 계약](../workflow-mvp-validation.md#10-p2-그래프스케줄러코디네이터-2026-12-06), [계획 P3](../workflow-mvp-implementation-plan.md), WORKFLOW-055를 읽는다.
+- 새 소스는 `WorkflowGraph.swift`, `WorkflowScheduler.swift`, `WorkflowCoordinator.swift`, 새 시험은 Graph/Scheduler/Recovery 3개다. P1 `WorkflowModels`에 optional execution, `WorkflowStore`에 기대 revision/이력 보존 aggregate 갱신·원자 예약을 추가했다. schema 1과 기존 runtime schema 6/모바일 DTO/Package/guard를 유지한다.
+- 최종 **P2 새 28 + P1 31 + 기존 관련 42 = 101 tests 통과**, 실패/skip 0(11.842초). release 3제품/ad-hoc·strict 서명 exit 0, release warning 0이다. 순환·늦은 관측·timeout·종료/계보 근거·공정 큐·unbound unknown 8개 실제 assertion 실패를 수정했다. 두 프로젝트 diamond의 실패 1회·sidecar 재열기·역순/중복 완료·join 각 1회(총 실행 9회)를 확인했다.
+- 제출 전 unknown/슬롯 보존, `acceptedNotDispatched`의 완전 이력·준비 자식 종료/미생성 증거, 명시 retry와 영속 예산을 유지한다. 복원은 신규 실행을 pause하고 사용자 resume를 기다린다. `observe`는 expectedCommandRevision을 요구하며 await 중 최신 관측이 저장되면 늦은 callback을 채택하지 않는다.
+- 후손 stale은 원래 결과를 지우지 않고 `execution.invalidatedAttemptIDs`에 기록한다. UI/adapter는 attempt outcome만으로 성공을 판단하지 않는다. Git 자원은 기존 `WorkspaceLease`를 재사용하는 primitive만 연결했고, 정확한 common directory identity/실제 Git 작업은 P3/P6에서 연결한다. scheduler는 호출 시각 기준으로 기한을 검사하며 실제 주기 호출/소유 프로세스 timeout도 후속이다.
+- **다음은 P3** runtime binding/등록 정책·capability·N개 artifact 공간/고정 검증 runner·ContextManifest/review schema·usage collector의 실패 회귀부터다. `activateSynthetic`만 제공한 P2를 actual gate 우회 경로로 바꾸지 않는다. 실제 모델/자료 전송 없는 합성은 새 승인 없이 진행한다. 실제 CLI reviewer/usage/모델 smoke·개인 자료/비용·서비스/기기/계정·사용자 브랜치 반영/게시는 별도 경계다.
+- 같은 checkout/단일 agent, HEAD `b042386`, branch `feat/codex-collection-probe`와 모든 미커밋을 보존한다. `.build/workflow-mvp-p2-20261206/`의 착수 hash·red/green·최종 test/release log·보존 결과가 로컬 근거다. 기존 **250ms 초과/관측 영향은 미해결**이며 전체 부하 반복·기준 완화·commit/push/PR/merge·배포는 없다.
+- 여러 구현·회귀·자체 점검이 누적된 P2 단계 경계에서 사전 승인된 같은 프로젝트 local/xhigh 새 채팅으로 P3를 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 원 채팅은 최종 보존 점검/인계 후 편집을 멈추고, 새 채팅은 이 상단/WORKFLOW-055/validation §10과 정본만 읽어 미커밋을 직접 확인한다. 아래 P1/P2 미착수는 과거 기록이다.
+
+### Workflow P1 완료·P2 새 채팅 인계 (2026-12-06)
+
+- 사용자 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 계속 실행했다. 기존 Claude 3회 최종 accept/P0를 다시 요청하지 않고 **P1 모델·별도 sidecar·복구·측정 기반을 구현/검증**했다. [P1 실제 결과](../workflow-mvp-validation.md#9-p1-모델저장복구측정-기반-2026-12-06), [계획 P1/P2](../workflow-mvp-implementation-plan.md), WORKFLOW-054를 읽는다.
+- 새 제품 파일은 `Sources/PlocCore/Workflow/{WorkflowModels,WorkflowPolicy,WorkflowMeasurement}.swift`, `Sources/PlocRuntime/Workflow/WorkflowStore.swift`다. 새 시험은 Core의 `WorkflowModelTests`/`WorkflowMeasurementTests`, Runtime의 `WorkflowStoreTests`다. 별도 `Workflows/v1/workflow.sqlite` schema 1이며 plans/steps/attempts는 workflow aggregate에 보존한다. 기존 제품 소스/시험·Package/runtime schema 6/모바일 DTO/guard는 변경하지 않았다.
+- 최종 **새 31 + 기존 관련 42 = 73 tests 통과**, 실패/skip 0(시험 8.920초). 마지막 슬롯 수정 뒤 release 3제품과 ad-hoc/strict 서명도 exit 0이다. 새 구현의 계약 누락 8건은 assertion 실패 → 수정 → 통과로 확인했다. 세부 목록/실행 한계는 validation에 있다. `.build/workflow-mvp-p1-20261206/`에 red/green·최종 log·보존 manifest/results를 남겼다.
+- `acceptedNotDispatched`·전송 결과 unknown·요청 재시작 unknown·metric nil/coverage 0을 보존한다. 준비 자식 종료/완전한 journal 증거가 없으면 슬롯을 유지하며, prepared intent의 제출 미착수 표지만으로도 슬롯을 반환하지 않는다. 복구 관측은 command payload hash·기대 revision으로 저장한다. 실제 journal/프로세스 증거를 수집하는 adapter는 P3 미구현이다.
+- **다음은 P2**: `executing-plans`로 DAG/ready 집합·필수 artifact/검증·Codex 2/Claude 1/프로젝트 1작업·공유 Git 자원·공정 큐·pause/stop·영속 retry budget·unknown 슬롯/후손 stale의 실패 회귀부터 구현한다. 현재 P1은 값 계약·저장 기반이며 scheduler/실제 실행/UI가 연결된 상태가 아니다. 실제 CLI gate와 관계없는 합성 작업은 추가 확인 없이 계속한다.
+- 같은 checkout/단일 agent, HEAD `b042386`, branch `feat/codex-collection-probe`를 유지했다. 착수 미커밋 맥락 3개·지연 조사 문서와 workflow 문서/fixture를 보존했다. 이번 기존 파일 수정은 맥락 3개·구현 계획·validation뿐이며 새 Swift 7개는 untracked다. commit/push/PR/merge·새 개발 worktree·외부 코드 전송은 없다.
+- 최종 보존/문서 점검은 validation의 인계 점검과 로컬 `final-check.json`을 따른다. Debug cache PCM 경고는 기록했으며 release 통과와 구분한다. Python/전체 부하/native UI는 이번 변경 범위가 아니므로 실행하지 않았다. 과거 **250ms 초과/관측 영향과 제품 실제 reviewer/usage/모델 smoke gate는 미해결**이며 개인 자료/비용·서비스/기기/계정·게시 경계를 유지한다.
+- 여러 차례 구현·회귀·검토가 누적된 P1 단계 경계에서 사전 승인된 같은 프로젝트 local/xhigh 새 채팅으로 P2를 인계한다. 정확한 컨텍스트 비율은 조회하지 않았다. 새 채팅에는 이 문서 경로와 요청만 전달하며 전체 이력 fork는 하지 않는다. 이 채팅은 최종 점검/인계 후 파일 편집을 멈춘다. 아래 P0/P1 미착수 인계는 과거 기록이다.
+
+### Claude 검토·P0 완료와 P1 새 채팅 인계 (2026-12-06)
+
+- 최신 요청 “작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘”를 실행했다. [Claude 실제 검토 3회](../workflow-mvp-claude-review.md)는 `revise → 조건부 accept → 최종 accept`이며 모두 Bridge completed/CLI exit 0이다. 문서 3개만 전송했고 개인 원문·DB·credential·기존 진단/맥락 전문은 첨부하지 않았다.
+- [P0 실제 결과](../workflow-mvp-validation.md): 기존 합성 Swift 27 + 13 = **40 tests 통과**, 실패/skip 0. macOS 15.6.1/arm64/Swift 6.0.2, Codex 0.163.0/Claude 2.1.332 help와 로컬 Codex schema를 확인했다. 합성 프로토콜 11사례의 JSON/hash/필드/손계산을 검증했고 제품 parser 실행과 구분했다. `tests/fixtures/workflow`를 추가했다.
+- [설계](../workflow-mvp-design.md)·[계획](../workflow-mvp-implementation-plan.md)·[측정](../workflow-mvp-evaluation.md)에 복구 5값/슬롯·artifact 계보/후손 stale·검토 binding/coverage/최종 보완 재검토·CAS 뒤 파일 갱신 복구·수동 A 계측을 반영했다. 단계 의존을 정리해 검증 runner/review schema는 P3, 최소 업무 request router는 P4다. 계획 P0는 정적/합성만 체크했고 live 항목은 보류다.
+- **다음은 P1 업무 모델·별도 sidecar 저장·계측의 합성 구현**이다. `acceptedNotDispatched`, 요청/측정 unknown을 schema 1에 포함하고, 이력 없는 restored-unknown/준비 자식 종료 미관측을 완료나 슬롯 반환으로 바꾸지 않는다. 제품 Workflow 소스/시험은 아직 추가하지 않았다. P1 이후 실행은 이미 승인됐으며 정적/합성 작업을 다시 확인받지 않는다.
+- 제품 reviewer/선택 코드 전송·추가 모델 smoke·기기/서비스/계정·비용·Git 게시/사용자 브랜치 반영은 별도 경계다. 문서 리뷰 성공으로 제품 actual gate를 열지 않는다. **기존 250ms 초과와 관측 영향은 미해결**이며 P5 actual 승인/성능 gate도 유지한다. 무가설 전체 부하 반복·기준 완화는 하지 않는다.
+- HEAD `b042386`, branch `feat/codex-collection-probe`, 같은 checkout/단일 agent. 제품 소스·기존 시험·Package·기존 지연 조사 문서는 이번에 변경하지 않았다. 기존 tracked 미커밋 맥락 3개와 `docs/m7-a3-output-validation.md`를 보존했고 workflow 문서 5개/fixture 폴더는 untracked다. commit/push/PR/merge·개발 worktree 생성은 없다.
+- 로컬 근거는 Git 제외 `.build/workflow-mvp-p0-20261206/`의 baseline log/results·schema·fixture-check·review-completions·최종 보존 검사다. 리뷰 원문/판정은 공유 문서에 남겼으므로 임시 Bridge store 소실 시 재리뷰할 필요가 없다. 실제 제품 smoke/전체 release/전체 부하/native UI는 이번 P0 결과가 아니다.
+- 최종 점검: 맥락 3개 외 착수 tracked 399개 hash 일치(제품 소스/기존 시험 204개 포함), 기존 맥락 본문 보존, 로컬 링크 529개/fixture 정적 검사 통과. shell 문법·ctx status·diff 공백 검사 exit 0이다.
+- 세 차례 설계 검토·반영과 P0 검증이 누적된 단계 경계에서 사전 허용된 같은 프로젝트 local/xhigh 새 채팅으로 P1을 이어간다. 정확한 컨텍스트 비율은 조회하지 않았다. 전체 대화를 fork하지 않고 이 인계와 정본만 전달하며, 원 채팅은 최종 점검/생성 후 편집을 멈춘다. 새 채팅은 미커밋과 소스를 직접 확인한다. 아래 인계/문서화 상태는 이 작업 전 이력이다.
+
+
+### 새 채팅 인계 — Claude 검토 반영 후 P0 진행 (2026-12-06)
+
+- 최신 사용자 요청: **“작성한 MVP 설계와 구현 계획을 Claude에게 검토받고, 지적사항을 반영한 뒤 P0부터 진행해줘.”** 아래 최초 문서화의 ‘구현 미승인’은 이 요청 이전 상태다. Claude 문서 검토와 반영, P0부터의 작업 진행을 승인했다. 현재 실제 Claude 제출·검토 수신·P0 시험은 아직 실행하지 않았다.
+- 긴 설계/문서 작업 뒤 구현 경계이므로 사전 허용된 같은 프로젝트 local/xhigh 새 채팅으로 인계한다. 정확한 컨텍스트 사용률은 조회하지 않았으며 전체 대화 fork를 하지 않는다. 원 채팅은 이 인계 검증 후 편집을 멈추고 새 채팅이 현재 checkout의 미커밋을 직접 확인한다.
+- 읽을 정본: [MVP 설계](../workflow-mvp-design.md), [구현 계획](../workflow-mvp-implementation-plan.md), [측정 설계](../workflow-mvp-evaluation.md). `cross-review`로 Claude의 실제 리뷰를 받고 `receiving-code-review` 방식으로 지적을 코드와 대조한 뒤 문서에 반영한다. 제출·실제 응답·반영/보류 이유를 별도 검토 문서에 남긴다. 계획과 모순되는 범위 확대를 자동 채택하지 않는다.
+- Claude 전송은 이번에 작성한 설계/계획과 필요한 측정 계약으로 한정한다. 개인 원문·DB·credential·과거 진단 로그·맥락 문서 전체를 자동 첨부하지 않는다. cwd 기반 자동 context 수집이 있다면 선택한 문서만 담은 임시 검토 폴더/명시 review guide로 제한한다. 실제 검토 성공을 얻기 전 제출 완료만으로 리뷰 완료라고 하지 않는다.
+- 현재 branch `feat/codex-collection-probe`, HEAD `b042386`. 기존 tracked 미커밋은 맥락 3개와 `docs/m7-a3-output-validation.md`, untracked는 workflow 문서 3개다. 모두 보존한다. 제품 코드는 변경하지 않았다. 새 worktree·commit/push/PR·merge·배포는 요청받지 않았다.
+- 직전 문서 검증은 로컬 링크 498개·P0~P8 9단계/9 gate·기존 맥락/진단 문서 보존 확인, `bash -n scripts/ctx.sh`, `bash scripts/ctx.sh status`, `git diff --check` exit 0이다. 이 결과는 제품 build/test나 P0의 검증 결과가 아니다.
+- 리뷰 반영 뒤 P0 현재 환경/합성 baseline·등록 정책·CLI help/schema·read-only review/usage capability를 확인하고 `docs/workflow-mvp-validation.md`에 실제 결과를 남긴다. 기존 250ms 초과·계측 영향은 미해결이며 원인 없이 기준을 완화하지 않는다. 이번에 명시 승인된 Claude 문서 리뷰와 개인 코드 전송/추가 실제 모델 smoke를 구분하고, 기존 개인 자료·서비스/계정/비용/기기/게시 경계는 유지한다. 명확히 허용된 합성·정적 작업은 재확인 없이 진행한다.
+
+### 다중 프로젝트 Workflow MVP 설계·계획·측정 문서화 (2026-12-06)
+
+- 사용자 승인 방향: 본인 Mac에서 Codex 워커 여러 개로 먼저 검증하고, 계획 확정 전·변경 합치기 전 Claude 읽기 전용 검토를 필수로 둔다. 기존 Ploc 실행 기반을 재사용하되 역할/provider를 분리한다. 이번 요청은 **문서화와 단계별 계획**이며 제품 구현·실제 모델 호출은 시작하지 않았다.
+- 정본: [MVP 설계](../workflow-mvp-design.md), [재사용 대조와 P0~P8 구현 계획](../workflow-mvp-implementation-plan.md), [성과 측정·비교 실험](../workflow-mvp-evaluation.md). 메뉴는 확인할 일/프로젝트/회고/성과, 프로젝트→작업→단계 용어다. 신규 저장소와 UI는 기존 개인 데이터·모바일·비교 기능을 자동 전환하지 않는다.
+- 정적 확인: 현재 병렬 구조는 Codex/Claude 두 lane 고정이며 로컬 등록 실행은 새 Codex implementation으로 제한된다. 소유 프로세스·승인 scope·receipt는 재사용하고, 임의 DAG/다중 Codex·Claude 자동 review·업무 store·usage 계측은 신규/보완 대상이다. 기존 합성 비교 기능을 자동 review나 생산성 비교로 간주하지 않는다.
+- 측정은 사람 투입 시간·기한 내 검증 완료율·제공자별 전체 입력 사용량을 핵심으로 하고 만족도·품질/비용·coverage를 함께 본다. 동일 모델/검토/동시 수의 수동 관리와 비교하고 실패·재시도·회고 소모를 포함한다. 실제 데이터와 개선율은 없으며 홍보 효과를 확정하지 않았다.
+- 다음 구현 요청은 P0 현재 환경/관련 합성 baseline → P1 업무 모델/별도 저장/측정 event 순서다. 이후 실제 CLI smoke와 파일럿은 선정 자료 전송·모델 사용이 허용된 범위에서만 수행한다. 기존 250ms 초과/관측 영향은 미해결로 유지하고 이번 문서화로 해결 처리하지 않는다. commit/push/PR·기기/서비스·계정·개인 원문/DB 변경은 수행하지 않는다.
+- 문서 검증: `bash -n scripts/ctx.sh`, `bash scripts/ctx.sh status`, `git diff --check` exit 0. 문서 6개의 로컬 링크를 검사했고 새 문서의 공백/코드 fence/미완성 표식 검사와 착수 전 맥락 본문·상세 지연 조사 파일 보존을 확인했다. 제품 코드·시험 변경은 없으며 build/Swift/Python 시험·실제 Claude 리뷰는 실행하지 않았다. 맥락 3개에는 이번 상태/결정/후속을 추가하고 기존 조사 내용은 유지했다.
+
+### 스케줄링 직접 연결과 관측 영향 대조 (2026-11-28)
+
+- [최신 조사](../m7-a3-output-validation.md#2026-11-28-스케줄링-직접-연결과-관측-영향-대조): 승인 96·출력 208·표식 801개를 실제 스케줄러 상태 구간과 연결했다. syscall/VM/사용자 스택 없이 스케줄링만 수집하는 로컬 구성을 작은 대조와 7개 음성 대조로 검증했다. **실제 250ms 초과는 미재현이며 과거 초과의 원인·해결은 미확정**이다.
+- 계측 환경의 격리 자식 상속 오류를 조사 도구에서 수정했다. 이후 스케줄링 전용 전체는 승인 부하/겹침 통과·p99 40.236/5.474/10.948ms이나 전체 544 통과·2 건너뜀·9 실패/17 issues다. 같은 계측/gate의 무커널 대조는 552 통과·2 건너뜀·stdin 1 실패다. 낮은 추적 p99나 표식 완전성을 정상 전체 검증으로 쓰지 않는다.
+- 임시 계측 제거·착수 402개 hash/Git 상태 일치 뒤 무계측 재빌드/관련 62 통과, stdin·격리 터미널 2 통과다. 제품/시험 영구 변경 0이며 기존 미커밋 문서 4개를 보존했다. 자료는 `.build/diagnostics/p99-scheduling-20261128`에 보존했다. 같은 전체 추적을 반복하기 전에 관측이 spawn/XPC/협동 실행에 미치는 영향을 작은 대조로 분리해야 한다. 기존 보호·250ms·실행/게시 보류를 유지한다. 아래 인계는 이번 조사 전 상태다.
+
+### 새 채팅 인계 — 실제 250ms 초과와 CPU 실행·대기 연결 (2026-11-28)
+
+- 사용자가 남은 조사를 새 세션에서 이어서 실제 250ms 초과 순간의 승인·직전 출력과 CPU 실행·대기 구간을 연결하고, 원인이 확인되면 최소 수정과 검증까지 진행하도록 요청했다. 같은 프로젝트·현재 checkout의 새 local/xhigh 채팅에서 단일 agent로 진행한다. 원 채팅은 이 인계의 문서/자료 검증 뒤 편집을 멈춘다.
+- 현재 HEAD는 `b042386`이며 미커밋은 `MASTER_PLAN.md`, `decisions.md`, `backlog.md`, `docs/m7-a3-output-validation.md` 4개다. 모두 보존한다. 제품/시험에는 임시 계측이 남아 있지 않다. 직전 실제 결과는 [11월 28일 경쟁 대조](../m7-a3-output-validation.md#2026-11-28-승인-부하와-백업-조회-경쟁-대조)의 계측 전체 553 통과·2 건너뜀, 무계측 재빌드/관련 62 통과다. 이번 인계에서 시험을 새로 실행하지 않았다. **과거 250.149292/365.448/320.435ms의 직접 원인과 해결은 미확정**이다.
+- `.build/diagnostics/p99-contention-20261128` 59개 및 `p99-protection-20261127` 101개 manifest 일치를 다시 확인했다. 새 채팅은 `full.v2-summary.json`, `full.json`, `counter-control.json`, `negative-controls.json`, `restoration.json`, `final-related.log`, `README.txt`를 먼저 확인한다. 이전 [11월 15일 커널 추적](../m7-a3-output-validation.md#2026-11-15-승인직전-출력의-커널-호출과-스레드-상태)의 관측 비용·별도 실패·비재현 한계도 읽는다. 해당 과거 `/tmp` 자료의 현재 존재 여부는 별도 확인해야 한다.
+- 현재 소스·Git·실행 환경을 직접 확인하고 새 보호 사본과 필요한 최소 계측을 만든다. 같은 승인 ID/생산자/직전 출력/스레드/시간축을 연결하고, on-CPU·Runnable·Blocked 관측 수단을 작은 양성/음성 대조로 검증한 뒤 근거 있는 재현에 적용한다. RUNNING 표본·경과-CPU 차이·경쟁 계수로 정확한 구간이나 잠금 소유자를 확정하지 않는다. 무가설 전체 반복·임의 부하 초과를 과거 원인으로 단정·기준 완화·보호 생략·xattr 치환으로 해결 처리하지 않는다.
+- 과거 임시 Swift 사본을 현재 코드에 덮어쓰지 않는다. 원인이 확인되면 최소 수정과 관련 회귀/필요한 전체 검증을 수행한다. 실제 모델·Android 실기·개인 자료/DB·서비스/OS/계정 변경·비용·배포·추가 commit/push/PR 보류를 유지한다.
+
+### 승인 부하와 백업 조회 경쟁 대조 (2026-11-28)
+
+- 현재 `b042386` 소스로 백업 조회 peer 8개/`lstat` peer 8개/무경쟁을 대조했다. 개별 백업 조회의 지연 증가와 잠금 대기는 확인했지만 **250ms 초과는 재현되지 않았으며 직접 원인·해결은 미확정**이다. [같은 승인·직전 출력 분석](../m7-a3-output-validation.md#2026-11-28-승인-부하와-백업-조회-경쟁-대조)
+- 기본 전체 계측은 553 통과·실제 CLI 2 건너뜀·실패 0(70.758초), p99 103.436/92.819/73.994ms다. 최대 승인 지연은 저장 연산·보호·COMMIT에 분산됐다. 다른 저널의 백업 조회 수를 같은 호출에 연결했고, RUNNING 표본만으로 CPU 실행과 실행 큐 대기를 구분할 수 없음을 확인했다.
+- 임시 계측 제거 뒤 착수 402개 hash/Git 상태 일치, 무계측 재빌드·관련 62 통과(3.283초)다. 제품·시험 영구 변경 0이며 기존 인계 3문서를 보존하고 조사 기록만 추가했다. 새 자료는 Git 제외 `.build/diagnostics/p99-contention-20261128`, 이전 자료는 그대로다. 다음은 실제 초과와 같은 호출의 on-CPU/실행 큐/차단 경계를 직접 연결하는 관측이며, 무가설 전체 반복·검사 생략·기준 완화와 기존 실행/게시 보류를 유지한다.
+
+### 새 채팅 인계 — 커밋 이후 남은 250ms 초과 조사 (2026-11-28)
+
+- 사용자가 “남아 있는 250ms 초과 문제를 새 세션에서 이어서 조사해줘. 원인이 확인되면 최소 수정과 검증까지 진행해줘”라고 요청했다. 같은 checkout의 새 local/xhigh 채팅에서 단일 agent로 조사 → 근거 있는 최소 수정 → 관련 회귀/필요한 전체 검증을 진행한다. 원 채팅은 인계 문서 검증 후 편집을 멈춘다.
+- 누적 89개 변경은 사용자 요청으로 **`b042386`** (`feat: add comparison workspace and harden runtime workflows`)에 커밋했다. 커밋 전 새 파일의 공백 오류 3곳만 정리했으며 행동 변경은 없다. 커밋 뒤 작업 트리는 깨끗했고 push는 하지 않았다. 이번 인계로 생기는 미커밋은 맥락 문서 3개뿐이며 새 채팅은 이를 보존한다. 추가 commit/push/PR은 별도 요청 없이 실행하지 않는다.
+- 현재 구현·실제 검증은 [11월 27일 보호 내부 조사](../m7-a3-output-validation.md#2026-11-27-보호-내부-잠금-대기와-불필요한-url-메타데이터-조회-제거)를 따른다. URL 종류 조회는 제거했지만 **250.149292/365.448/320.435ms 초과의 직접 원인과 해결은 미확정**이다. 관련 62 통과·전체 553 통과/실제 CLI 2 건너뜀·release 3제품/서명 검증은 11월 27일 결과이며 이번 인계에서 테스트를 새로 실행한 것은 아니다.
+- `.build/diagnostics/p99-protection-20261127`의 핵심 로그·JSON·wrapper 존재와 보존 manifest 전부 일치를 직접 확인했다. `full.summary.json`, `full.waits.json`, `held-sample-stacks.txt`, `url-audit-{red,green}.log`부터 읽는다. 대기 표본은 백업 조회의 잠금과 같은 호출에 연결됐지만 RUNNING 상태의 긴 경과와 과거 초과 전체를 설명하지 못한다. 새 가설과 작은 대조를 정하고, 실제 초과와 같은 승인·직전 출력의 actor 대기/본문/내부 호출/스레드 상태를 연결한다. 무가설 전체 반복·기준 완화·보호 생략·xattr 단순 치환으로 닫지 않는다.
+- 새 채팅은 현재 커밋·Git 상태·실행 환경을 직접 확인하고 **현재 소스로 새 보호 사본과 최소 계측**을 만든다. 과거 `.original`/`.instrumented` 사본을 현재 코드에 덮어쓰지 않는다. 실제 모델·Android 실기·개인 자료/DB·서비스/OS/계정 변경·비용 발생·배포 보류를 유지한다.
 
 ### 보호 내부 잠금 확인과 파일 URL 조회 제거 (2026-11-27)
 
@@ -935,7 +1633,517 @@ A1/A2와 [A3 단일 작업 합성 UI](../m7-a3-workspace-validation.md)를 구�
 
 ## Next Actions
 
-### 현재 우선순위 (2026-11-26)
+### Desktop UI/UX · P1 첫 작업 입력 검사 이후 (2026-12-14)
+
+아래 12월 12일 포커스 결함과 P0 두 건, 첫 작업 입력 검사는 수정했다. [후속 후보](backlog.md)는 결과 화면의 같은 세션 재개와 다른 도구로 보내는 검토 구별, 시작 전부터 있던 변경 표시다. 관측 반복의 공유 시간 문제는 별도로 추적한다. 참가자 실측은 보류한다.
+
+### Desktop UI/UX — 실제 포커스 결함 (2026-12-12)
+
+작은 창 재개 수정·검증은 [P1-1 결과](../desktop-p1-1-baseline.md#small-window-resume-fix)에 기록했다. 다음은 [원문 닫기/답변 뒤 검색칸이 입력을 받는 결함](../desktop-ui-ux-review-plan.md#p1-focus-live)이다. 키보드 탐색 설정과 시트 전후 AppKit first responder·모델 anchor·고정 요청 버전/관측 상태를 대조하고 최소 수정한다. 복귀 뒤 작업 선택/상세와 키보드/VoiceOver 포커스를 각각 판정한다. 실제 VoiceOver 발화 측정은 0건이며 참가자 실측은 보류다. 기존 미커밋과 개인 자료를 보존한다.
+
+### Workflow P8-B21 — 실제 화면 재개 (2026-12-09)
+
+세 최소 연결과 관련46 tests·최종13 tests·release3제품/strict서명은 통과했다. CUA가 Mac 잠금을 보고해 사용자에게 해제를 요청했다. 응답 뒤 먼저 앱 목록을 확인하고 새 `.build/workflow-mvp-p8b21-20261209/authoring-ui.json`의 storage/config에서 README 전체 수동 작성 절차를 이어간다. 앱은 해당 인자를 명시해 열어 두었고 DB에서 작업/호출/측정/회고0을 별도 확인한다. 기본 인자 getApp로 새로 열지 않는다. 새 자료의 block/작업 기한은 시작하지 않았으며 기존 §70 자료/기한은 건드리지 않는다. 화면 검증을 미룬다면 현재 앱을 정상 종료하고 listApps 부재로 확인한다.
+
+이번 기준은 [validation §71](../workflow-mvp-validation.md)이다. 공간 약849MiB이므로 추가 빌드 전 확인하고 기존 파일/캐시는 삭제하지 않는다. 같은 checkout/단일 agent·HEAD/branch·미커밋 보존과 실제 모델/외부·비용/Git 경계는 유지한다. 전체 native·실행된 A/B·동시 실행 및 기존 미해결을 완료로 표시하지 않는다.
+
+### Workflow P8-B20 이후 — 네이티브 후속 (2026-12-09)
+
+Mac 잠금은 해제됐다. §70의 실제 화면 결과와 남은3개 연결을 읽고 단일 agent/같은 checkout으로 이어간다. 최종 앱·helper strict서명과20 tests가 통과했으며 합성 앱은 종료 재시도로 정상 종료됐다. 일시적 종료 거절의 원인은 미확정이다. §69는 전날의 잠금 대기 기록이다. 기존 fixture는 원위치에 보존했으며 시작용1단계라는 한계를 지킨다. 새 native 준비에 사용할 데이터·기한은 별도 명시 생성하고 과거 입력/요청을 재전송하지 않는다.
+
+**새 채팅 인계:** 여러 구현/원인 분석/실제 화면 조작을 마친 검증 단위 경계에서 사전 허용된 같은 local/xhigh 새 채팅으로 후속을 전담한다. 정확한 컨텍스트 비율은 조회하지 않았다. 현재 채팅은 최종 파일/hash·ctx/diff 확인 뒤 편집/시험/빌드/UI 작업을 종료하며 새 채팅과 동시 편집하지 않는다. HEAD b0423860d9a00d59ebccbe3ffebdc87d6cdfc3fd, branch feat/codex-collection-probe와 모든 미커밋을 유지한다. `.build/workflow-mvp-p8b20-20261209/`의 baseline/preservation/source-freeze·native-observations·시험/빌드 로그가 정본이다. 공간 약2.0GiB이므로 빌드 전 재확인하고 기존 파일/캐시를 삭제·복제하지 않는다. 소스/시험445개 중 이번 변경은3개(진입 비교1/수동 안내1/회귀시험1)다. 전날 §69 수정도 그대로 보존한다. 다음은 §70 마지막3개 연결을 최소 구현하고 실제 화면을 이어가는 작업이며 새 승인 질문 없이 합성 범위에서 진행한다. 실제 모델/개인 원문·외부 비용/서비스·개발 worktree/subagent/commit/push/PR/merge 경계는 유지한다.
+
+
+### Workflow P8-B20 진행 중 — 다음 행동 (2026-12-08)
+
+Mac 잠금 해제를 기다린다. `.build/workflow-mvp-p8b20-20261208/planning-ui.json`의 임시 storage/config로 실제 앱을 열어 화면 검증을 재개한다. 시작 fixture는 미실행 상태이며 전체 수동 경로 fixture가 아니다. §69의 코드상 사전 등록 근거 조회 누락도 재현/연결한다. 이번 안내 수정과14+1 tests를 전체 네이티브 UX 통과로 확대하지 않는다. 이전 인계와 승인 범위는 아래를 보존한다.
+
+### Workflow P8-B19 이후 — 최신 다음 작업 (2026-12-08)
+
+**사용자 요청에 따른 새 채팅 인계:** 현재 상태·남은 작업을 설명한 뒤 사용자가 “좋아. 그럼 새 세션에서 작업을 시작해줘”라고 요청했다. 다음 작업은 합성 프로젝트와 README의 임시 `--storage-directory`로 실제 앱의 전체 작성 흐름(계획·지시문·의존 입력·검토·반영·회고·내보내기)을 따라가며 막히는 조작과 실패 복구 동선을 최소 수정·검증하는 것이다. 기존 채팅은 구현/시험/빌드를 종료했고 이 인계 문단만 추가했다. 새 local/xhigh 채팅이 같은 checkout을 단일 agent로 전담하며 기존 미커밋을 직접 확인·보존한다. P8-B19의 실제51 tests·전체 경로448.918초·릴리스/보존 정본은 §68과 `.build/workflow-mvp-p8b19-20261208/`에 있다. 최종 hash 이후 이 MASTER_PLAN 인계 문단 변경은 의도한 후속 문서 변경이다. 승인된 합성 후속은 새 승인 질문 없이 진행하되 실제 모델/개인 원문 전송·외부 비용/Git 경계는 유지한다. 인계 시점 여유 공간은 약5.5GiB이며 빌드 전 다시 확인한다.
+
+1. 상단 P8-B19·WORKFLOW-113·backlog 최신·validation §68·측정 계약 §5.18/§8·P8 최신과 필요한 현재 코드/시험만 읽는다. 이전 리뷰/계획/시험 전문을 반복하지 않는다.
+2. 전체 수집 원기록에 대한 **명시 선택 P7→성공 보관/정산→공개 패키지/재개방**은 합성 전체 경로에서 통과했다. 모든 원문이 provider에 전달된 결과로 확대하지 않는다. 전체 입력은32KiB 초과 시 계속 거절하며 선택 원문·미전달 목록·issues도 한도를 넘으면 거절한다. 자동 선택·작은 대체 원기록·기한/한도 확장은 금지한다.
+3. 전체 작성 UX의 실제 네이티브 화면 검증, 두 프로젝트 동시 실행, 실행된 A/B 비교는 별도 남은 범위다. E2E 실패 작업은 선택 회고가 성공해도 성공 보관/정산으로 승격하지 않는다. 실패 수동 작업의 종료·정산 UX는 원래 결과/기한/후속 초안을 보존하는 조건으로 따로 조사한다.
+4. 기존 수동 scope/등록 base·두 gate/명시 결정·전체 producer/검증·명시 반영·재개방 재전송 금지와 P7 원래600초/metadata1MiB를 유지한다. 선택 지침 버전2를 버전1 측정 선언과 동일하게 처리하지 않는다.
+5. actual gate·configurationDigest=nil·실효 조건/전체 사람 시간/전체 준비→정리 한도·global human ledger·평가 수정 UX·probe/unknown 복구·개선 수정/철회·§67/66/65/57/56/48/42/40 등 기존 미해결을 유지한다. 같은 checkout/단일 agent·미커밋/파일/캐시 보존·빌드 전 공간 확인·새 worktree/subagent/commit/push/PR/merge/실제 모델·개인 원문/외부·비용·기기·계정·게시·Mac 잠금 경계를 넘지 않는다.
+
+### Workflow P8-B18 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B18·WORKFLOW-112·backlog 최신·validation §67·측정 계약 §5.17/§8·P8 최신과 필요한 현재 코드/시험만 읽는다. 과거 전문·Claude/P0~P8-B18을 반복하지 않는다.
+2. 전체 크기 fixture에서 실제 확인한 P7 회고 입력 한도를 다룬다. 첫 실제 기록은139,827바이트/117근거이며32KiB에서 제출 전 거절됐다. 원기록을 작은 수작업 기록으로 교체하거나 자동 맥락 선택·조용한 누락·한도/원래600초 변경으로 통과시키지 않는다. 성공한 전체 회고/보관/정산 fixture는 아직 남았다.
+3. 현재 두 프로젝트 시험은 사람 선택 순차 실행과 미실행 B 배정을 포함한다. 두 프로젝트 동시 실행·실행된 A/B 비교·전체 작성 UX의 완료로 확대하지 않는다. 고정 평가/검증은 반영 전, 실제 P7 원래600초 전체는 block 안에 들어와야 한다.
+4. 수동 디렉터리 scope/등록 base·후보 전체 producer/원래 검증·명시 결정/반영·재개방 재전송 금지를 유지한다. 만료 수동 재개방 수정은 같은 원래 base에 한정되며 변경 base나 수동 restart draft 전체 지원으로 쓰지 않는다.
+5. configurationDigest=nil·actual/실효 조건/전체 사람 시간·metadata1MiB/global human ledger·평가 수정 UX·probe/unknown 복구·개선 수정/철회·§66 간헐 실패/§65 확대 실패/§57/56/48/42/40과 과거 미해결을 유지한다. 기존 파일/캐시 삭제·복제, 새 개발 worktree/subagent/commit/push/PR/merge, 실제 모델/개인 원문/비용·외부/기기/계정/게시/Git·Mac 잠금 경계를 넘지 않는다.
+
+### Workflow P8-B17 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B17·WORKFLOW-111·backlog 최신·validation §66·측정 계약 §5.16/§8·구현 계획 P8 최신과 필요한 현재 코드/시험만 읽는다. MASTER_PLAN 전체·과거 Claude 리뷰·P0~P8-B17은 반복하지 않는다. 최종 시험/릴리스·보존 결과와 미실행은 §66이 정본이다.
+2. **두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·P7 회고/export 전체 합성 fixture**를 완성한다. B17은 직접 앞쪽 검토→단일 생산→후보와 복수 계획 검토 의존이다. 계획 문서 생산 포함 전체 작성·diamond는 별도이며 기존 작은 회고로 대신하지 않는다. 고정 평가/검증은 반영 전에 저장하며 P7 원래600초 전체가 block 안에 들어와야 한다.
+3. 앞쪽 승인 결과는 별도 planReview 구조 근거이며 후보 검증/반영에 쓸 수 없다. 원래 문서 역할/응답 계약·manual-prompt/종류·dispatch·scope/base·binding/manifest·Graph 최신 의존·실제 export/ref를 유지한다. 계획 문서 ancestry/필수 입력의 전체 결합을 확인한다. 부족한 coverage/미해결 지적을 사람이 결정했다고 면제하지 않는다. 자동 planner/scheduler/context 선택으로 수동 A를 대체하지 않는다.
+4. B13 화면 수명/재전송·B14 원래 자원/scope·B15 선택한 생산 하나의 검증/확정·B16 검토 입력/후보 전체 producer·B17 저장된 원래 결정/조회와 미확인·취소/닫기를 유지한다. 전체 fixture에서 드러나는 누락은 작은 회귀 실패를 먼저 기록하고 고친다. §66 생산 prepare-1 conflict의 원인은 미확정이며 원본 시험 복원 후 통과했다. 이를 §65 확대 실패/§57 등 기존 동시성·성능 해결과 합치지 않는다.
+5. configurationDigest=nil·actual gate·실효 effort/Codex 모델·전체 준비→정리 budget/RPC/승인/동시/재시도·전체 사람 시간·metadata1MiB/global human ledger·평가 수정 UX·probe/32KiB 회고/unknown 복구·개선 수정/철회·§57/56/48/42/40 및 과거 미해결을 유지한다. 빌드 전 공간 확인·기존 파일/캐시 삭제/복제 금지·같은 checkout/단일 agent·새 개발 worktree/subagent/commit/push/PR/merge 금지·실제 모델/원문 전송/비용·사용자 checkout/외부·기기·계정/게시/Git·Mac 잠금 경계를 지킨다.
+
+
+### Workflow P8-B16 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B16·WORKFLOW-110·backlog 최신·validation §65·측정 계약 §5.15/§8·구현 계획 P8 최신과 ManualPlanReview/ManualInputPreparation/ExecutionModel/InputView·WorkflowWorkspace/ReviewRouter/ReviewDecision/Graph/Artifacts의 필요한 코드·시험만 읽는다. MASTER_PLAN 전체·과거 Claude 리뷰·P0~P8-B16 구현을 반복하지 않는다.
+2. **앞쪽 계획 검토 결과 조회·사람 결정·후속 생산 의존 전달**을 연결한다. B16은 선택한 계획/계획 문서 입력 준비·명시 합성 제출까지다. 현재 상세/후보 router를 그대로 사용하면 모든 producer를 요구하므로 앞쪽 gate와 분리한다. Graph의 만족한 의존과 실제 Artifact export도 함께 확인하고 결과 존재만으로 성공/의존 해제를 만들지 않는다. 원래 지시문/종류·scope/base·binding/manifest/currentness·기한·취소/복구·재전송 금지를 유지한다.
+3. 이어 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·P7 회고/export 전체 fixture를 완성한다. 이번 앞쪽 독립 호출·단일 생산→후보·기존 작은 회고는 전체 fixture가 아니다. 고정 평가/검증은 반영 전, P7 원래600초 전체는 block 안이다. 자동 planner/scheduler/context 선택으로 수동 A를 대체하지 않는다.
+4. configurationDigest=nil·actual gate·실효 effort/Codex 모델·전체 준비→정리 한도/RPC/승인/동시/재시도·전체 사람 시간·metadata1MiB/global human ledger·평가 수정 UX·probe/32KiB 회고/unknown 복구·개선 수정/철회·§65 확대 실패/§57/56/48/42/40 및 과거 미해결을 유지한다. 조건 선언/요청/버전/예약/import 일치와 로컬 scope.configurationDigest를 비교 실효 완전성으로 승격하지 않는다.
+5. 같은 checkout/단일 agent로 모든 미커밋·기존 파일/캐시·HEAD/branch를 보존한다. 빌드 전 여유 공간을 확인하고 삭제/캐시 복제·새 개발 worktree/subagent/commit/push/PR/merge를 하지 않는다. 실제 모델/원문 전송/비용·사용자 checkout/외부·기기·계정·게시/Git·Mac 잠금 경계를 유지한다.
+
+
+### Workflow P8-B15 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B15·WORKFLOW-109·backlog 최신·validation §64·측정 계약 §5.14/§8·구현 계획 P8와 ManualInputPreparation/ExecutionModel/InputView·ArtifactBridge/Orchestrator/Workspace의 필요한 코드·시험만 읽는다. MASTER_PLAN 전체·과거 Claude 리뷰/P0~P8-B14를 반복하지 않는다.
+2. **Claude 앞쪽 계획 검토와 전체 후보 검토의 사람 지시문·입력 작성**을 연결한다. B15는 Codex 생산 호출(구현/계획 문서/회고 문서)의 준비·명시 확정까지다. 원래 검토 binding·selection·manifest/currentness 검증을 보존하고 candidate의 모든 non-review producer 요구를 앞쪽 계획 gate에 사용하지 않는다. 계획 내부 문서와 P7 완료 회고는 별도다. 보완/회고의 기존 상세 조작과 재전송 금지를 유지한다.
+3. 이어 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 완성한다. 이번73개·한 생산 호출+자식 준비·독립 두 생산 호출·기존 작은 회고는 전체 fixture가 아니다. 고정 평가/검증은 반영 전이며 P7 원래600초 전체가 block 안에 들어와야 한다.
+4. configurationDigest=nil·actual gate 폐쇄·실효 effort/Codex 모델·전체 준비→정리 budget/RPC/승인/동시/재시도·전체 사람 시간 미확인과 metadata1MiB/global human ledger·평가 수정 UX·probe/32KiB 회고/unknown 복구·개선 수정/철회·§57/56/48/42/40 및 과거 미해결/성능을 유지한다.
+5. 모든 미커밋/파일/캐시·HEAD b042386/branch feat/codex-collection-probe를 보존한다. 빌드 전 공간을 확인하고 삭제/캐시 복제·새 개발 worktree/subagent/commit/push/PR/merge를 하지 않는다. 실제 모델/원문 전송/비용·사용자 checkout/외부·기기·계정·게시/Git·Mac 잠금 경계를 유지한다.
+
+
+### Workflow P8-B14 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B14·WORKFLOW-108·backlog 최신·validation §63·측정 계약 §5.13/§8·구현 계획 P8와 ManualResources/ExecutionModel/View·ArtifactBridge/CandidateBridge/Orchestrator의 필요한 코드·시험만 읽는다. 전체 MASTER_PLAN·과거 Claude 리뷰/P0~P8-B13은 반복하지 않는다.
+2. **사람 지정 prompt·호출별 산출물 준비의 전체 작성 UI**를 계속한다. 새 draft의 실행 자원/문서 계약 준비·재개방은 B14에서 연결했다. B13 canonical 실행 입력 파일을 사람이 만들 수 있는 prompt/의존 전달·artifact/candidate preparation·계획 검토 입력 작성은 남아 있다. 원래 packet/manifest/selection/currentness 검사를 유지하고 자동 planner/scheduler/context 선택으로 수동 A를 대체하지 않는다. 기존 명시 config로 만든 작업을 새 자원 경로로 덮어쓰지 않는다.
+3. 이후 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 수행한다. 이번59개와 이전 정상/보완 두 producer는 전체 fixture가 아니다. 고정 평가/검증은 반영 전, P7 원래600초 전체는 block 안에 들어와야 한다.
+4. configurationDigest=nil·actual gate·실효 effort/Codex 모델·전체 budget/RPC/승인/동시/재시도·전체 사람 시간 미확인과 metadata1MiB/global human ledger·평가 수정 UX·probe/대형 회고/unknown 복구·개선 수정/철회·§57/56/48/42/40 및 과거 미해결을 유지한다.
+5. 모든 미커밋/파일/캐시·HEAD b042386/branch feat/codex-collection-probe를 보존한다. 빌드 전 공간을 확인하고 삭제/캐시 복제·새 개발 worktree/subagent/commit/push/PR/merge를 하지 않는다. 실제 모델/원문 전송/비용·사용자 checkout/외부·기기·계정·게시/Git·Mac 잠금 경계를 유지한다.
+
+### Workflow P8-B13 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B13·WORKFLOW-107·backlog 최신·validation §62·측정 계약 §5.12/§8·구현 계획 P8와 ManualExecutionInput/Model/View·Workspace/기존 bridge의 관련 코드·시험만 읽는다. 전체 MASTER_PLAN·이전 검토 전문·Claude/P0~P8-B12를 반복하지 않는다.
+2. **사람 지정 실행 입력 작성/산출물 준비 흐름**을 완성한다. 현재 B13은 원래 registration·ContextPacket·review binding·artifact/candidate preparation을 담은 canonical 파일의 제출 UI다. 파일이 없는 사람이 새 초안부터 끝까지 사용할 수 있는 편집/준비 흐름은 아니다. 새 수동 draft의 실행 resource/bridge 생성·재개방, prompt·의존 전달·필수 근거·보완/회고를 사람 선택으로 연결한다. 기존 귀속/현재성/고정 조건 검증을 재사용하며 자동 planner/scheduler/context 선택으로 수동 A를 대체하지 않는다.
+3. 이후 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 완성한다. B13의 기존 정상/보완 두 producer와 작은 회고는 전체 fixture의 대체가 아니다. 고정 평가/검증은 반영 전에 저장하고 P7 원래600초 전체가 block 안에 들어와야 한다.
+4. configurationDigest=nil·actual gate·실효 effort/Codex 모델·전체 budget/RPC/승인/동시/재시도·전체 사람 시간 미확인과 metadata1MiB/global human ledger 정산 무효화·평가 수정 UX·probe/대형 회고/unknown 복구·개선 수정/철회·§57/56/48/42/40 및 과거 미해결/성능을 유지한다.
+5. 기존 미커밋/파일/캐시·HEAD b042386/branch feat/codex-collection-probe를 보존하고 빌드 전 공간을 확인한다. 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않는다. 실제 모델/원문 전송/비용·사용자 checkout/외부 서비스/기기/계정/게시/Git·Mac 잠금 경계를 유지한다.
+
+### Workflow P8-B12 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B12·WORKFLOW-106·backlog 최신·validation §61·측정 계약 §5.11/§8·P8 계획과 ManualDraft/Workspace/수동 실행 관련 코드·시험만 읽는다. 과거 Claude 검토/P0~B11·완료한 등록/계측/초안 UI를 반복하지 않는다.
+2. 현재 초안 UI는 사람이 정한 계획을 `planning == nil`인 미실행 record로 생성한다. 기존 사전 등록/시작 이후 begin/reserve/submitManualMeasurement·request/recovery를 연결한다. prompt·의존 산출물·실행 순서·보완/회고를 사람이 지정하고 자동 planner/scheduler/context 선택으로 A를 대체하지 않는다. 현재 등록 범위 검사와 base/실효 조건 고정은 별개다.
+3. 이후 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 완성한다. B12 form/명시 예약·B11 정상/보완 두 producer/작은 회고·B10 미실행 두 프로젝트 조회는 전체 실행 fixture의 대체가 아니다. 고정 평가/검증은 반영 전에, P7 회고는 원래600초 전체가 block 안에 들어와야 한다.
+4. configurationDigest=nil·actual gate 폐쇄·실효 effort/Codex 모델·전체 budget/RPC/승인/동시/재시도·사람 시간 미확인을 유지한다. metadata1MiB·global human ledger 정산 무효화·평가 수정 UX·probe/대형 회고/unknown 복구·개선 수정/철회·§57/56/48/42/40 및 과거 미해결은 별도다.
+5. 같은 checkout·단일 agent·모든 미커밋/파일/캐시를 보존한다. 빌드 전 여유 공간을 확인하고 삭제/새 캐시 복제·새 개발 worktree/subagent/commit/push/PR/merge를 하지 않는다. 실제 모델/전송/비용·사용자 checkout/외부/기기/계정/게시/Git·Mac 잠금 경계를 유지한다.
+
+
+### Workflow P8-B11 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B11·WORKFLOW-105·backlog 최신·validation §60·측정 계약 §5.10/§8·P8 계획과 필요한 Study/Manual/Workspace·UI/시험만 읽는다. Claude/P0~P8-B10과 완료한 조회/export/등록·계측 입력을 반복하지 않는다.
+2. §60의 최종90개/릴리스/보존 근거를 확인한다. 이전 채팅은 편집·시험·빌드·최종 보존 검사를 종료했고 이 새 채팅만 단일 agent로 후속을 전담한다. 같은 checkout의 모든 미커밋과 원래 branch/HEAD를 보존하며 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않는다.
+3. 수동 A의 사람 지정 실행 조작 UI를 완성한다. 현재 Study 화면의 입력은 계측 envelope다. 계획/단계·ID·prompt·의존 산출물·실행 순서·보완/회고 제출을 사람이 정하고 기존 begin/reserve/submitManualMeasurement·request/recovery API와 원래 조건·귀속 검증을 사용한다. 자동 planner/scheduler/context 선택으로 A를 대체하지 않는다.
+4. 이어 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 완성한다. 현재 두 producer/작은 회고·반영 후 고정 평가 조회는 전체 실행 fixture가 아니다. 평가/검증은 Git 반영 전에 고정하고 P7 회고의 원래600초 전체가 block 안에 들어와야 한다.
+5. configurationDigest=nil·actual gate 폐쇄와 실효 effort/Codex 모델·전체 budget/RPC/승인/동시/재시도·사람 시간 미확인을 유지한다. metadata1MiB·global human ledger 정산 무효화·평가 수정 UX·probe/대형 회고/unknown 복구·개선 수정/철회·§57 이전 미해결/성능은 별도다. 빌드 전 디스크를 확인하고 기존 파일/캐시를 삭제하지 않는다. 실제 전송/비용·사용자 checkout/외부/기기/계정/게시/Git·Mac 잠금 경계도 유지한다.
+
+### Workflow P8-B10 이후 — 최신 다음 작업 (2026-12-08)
+
+1. 상단 P8-B10·WORKFLOW-104·backlog 최신 절·validation §59·측정 계약 §5.9/§8·구현 계획 P8와 필요한 Metrics/Study/Workspace·화면 패턴/시험만 읽는다. 이전 Claude/P0~P8-B10·MASTER_PLAN 전체·완료한 조회/export를 반복하지 않는다.
+2. study 사전 등록/조건·A/B 배정 편집·block 시작·수동 입력/import·고정 평가/정산 조작 UI를 붙인다. 기존 API와 귀속/현재성/보정·미확인 저장 복구 경계를 재사용한다. 수동 A의 단계/ID/입력/실행 순서/보완/회고 요청은 사람이 정하고 자동 planner/scheduler/context 선택으로 바꾸지 않는다. 실제 자료 없음은 빈 상태다.
+3. 이어 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고/export 전체 fixture를 완성한다. B10 두 프로젝트 시험은 미실행 배정/조회/export이며 B8 두 producer/작은 회고와 함께 전체 실행 fixture의 대체가 아니다. P7 원래600초/block admission을 유지한다.
+4. configurationDigest=nil·actual gate 폐쇄를 유지한다. 요청/버전/예약/import/선언 일치·hasMismatch=false로 실효 effort/Codex 모델·전체 준비→정리 budget/RPC/승인/동시/재시도·전체 사람 시간 포착을 확정하지 않는다. §57 병렬 타이밍 실패/기존 미해결은 이번122개 통과와 별개다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존한다. 빌드 전 공간을 확인하고 기존 파일/캐시를 삭제하지 않는다. 새 개발 worktree/subagent/commit/push/PR/merge 없이 합성 후속을 진행한다. 실제 모델/전송/비용·사용자 checkout/외부/기기/계정/게시·Mac 잠금 경계를 유지한다.
+
+### Workflow P8-B9 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B9·WORKFLOW-103·backlog 최신 절·validation §58·측정 계약 §5.8·구현 계획 P8와 필요한 코드/시험만 읽는다. 이전 Claude 검토/P0~P8-B9·MASTER_PLAN 전체를 반복하지 않는다.
+2. 성과 사용 기록/비교·study 사전 조건/배정·수동 입력/import/평가·원자료/coverage/빈 상태·명시 export UI를 구현한다. 현재 공통 타이머는 작업 상세에 연결했고 계산/export 라이브러리는 기존 API다. 사람 전체 시간은 partial/unknown이며 실제 자료 없는 화면을 예시 숫자로 채우지 않는다.
+3. 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고·export 전체 fixture를 이어간다. B8은 두 producer 후보 검토/작은 완료 회고 fixture이고 전체 계획/diamond·대형 회고를 대신하지 않는다. P7 원래600초 계약과 block admission을 유지한다.
+4. configurationDigest=nil·actual gate 폐쇄를 유지한다. 실효 effort/Codex 모델·전체 준비→정리 budget/RPC/승인/동시/재시도 준수를 요청/버전/예약/선언 일치로 확정하지 않는다. 이번142개(집중58+기존84) 통과는 §57 병렬 타이밍 실패나 전체 Swift/native UI/actual 검증의 대체가 아니다.
+5. 같은 checkout/단일 agent·기존 미커밋을 보존한다. 빌드 전 공간을 확인하고 기존 파일/캐시를 삭제하지 않는다. 새 개발 worktree/subagent/commit/push/PR/merge 없이 합성 후속을 진행한다. 실제 모델/전송/비용·사용자 checkout/외부/기기/계정/게시·Mac 잠금 경계를 유지한다.
+
+### Workflow P8-B8 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B8·WORKFLOW-102·backlog 최신 절·validation §57·측정 계약 §5.7·구현 계획 P8와 관련 코드/시험만 읽는다. 집중/분리 검증과 미해결 병렬 실패·릴리스/보존 결과를 구분하고 이전 Claude/P0~P8-B8을 반복하지 않는다.
+2. 다음은 block 공통 시간·사전 배분/보정·P7 사람 시간 중복 방지, 이어 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export UI다. 정상/보완 수동 결합은 두 producer와 작은 완료 근거 범위이며 전체 계획/diamond 또는 전체 회고 coverage로 확대하지 않는다.
+3. 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고·export 전체 fixture를 완성한다. 이번 합성 fixture는 두 producer의 의존 경로/후보 검토이며 계획 검토와 전체 diamond 시험을 대신하지 않는다.
+4. 회고는 사람이 원래 근거/요청을 명시한다. 기존600초 계약이 block 안에 들어와야 새 호출할 수 있으며 기한을 늘리거나 줄이지 않는다. 큰 원본 전체 회고의32KiB 제한과 전체 예산 준수는 별도 미해결이다. configurationDigest=nil·actual gate 폐쇄를 유지한다.
+5. 같은 checkout/단일 agent·기존 미커밋을 보존한다. 새 개발 worktree/subagent/commit/push/PR/merge 없이 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다. 실제 모델/전송/비용·사용자 checkout/외부/기기/계정/게시·Mac 잠금 경계를 유지한다.
+
+
+### Workflow P8-B7 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B7·WORKFLOW-101·backlog 최신 절·validation §56·구현 계획 P8/측정 계약 §5.6와 해당 코드/시험만 읽는다. Claude/P0~P8-B6나 과거 검토 전문을 반복하지 않는다.
+2. 수동 A의 정상 candidate 제출/고정 평가·의존 artifact 전달/보완·Claude 후보 검토·완료 회고까지 실제 합성 Workspace 결합을 먼저 완성한다. 수동 지속 관측/종료·기한 처리는 현재 `snapshot/updates` polling을 전제로 하므로 관측 수명/취소 경계도 결합 검증한다. 현재 API/4역할 fixture는 의존 없는 명시 호출과 취소 비용 정산이다. artifact/validation 근거 누락 차단을 정상 전체 정산 성공으로 확대하지 않는다. 실행 순서·입력·의존 전달은 사람이 정하며 자동 planner/scheduler/context 선택은 사용하지 않는다.
+3. 이어 block 공통 시간/보정·P7 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond·두 gate·질문/승인·E2E 실패·재시작·회고·export 전체 fixture를 진행한다.
+4. 실효 effort·Codex 실효 모델·전체 한도/actual CLI는 미확인/configurationDigest=nil이다. 수기/import/요청/버전/기한/선언 일치로 승격하지 않는다. 공개 export는 기존 숫자 allowlist뿐이고 새 로컬 ID/모델/예약/hash·원문·수기 값은 제외한다. accepted는 기존 별도 사람 평가/원래 검증이다.
+5. 같은 checkout/단일 agent·기존 미커밋을 보존한다. 새 개발 worktree/subagent/commit/push/PR/merge 없이 빌드 전 공간을 확인한다. 첫 확대 병렬 대기 실패와 과거 미해결/성능을 보존한다. 실제 모델/원문 전송/비용·사용자 checkout/외부/기기/계정/게시·Mac 잠금 경계를 유지한다.
+
+
+### Workflow P8-B6 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B6·WORKFLOW-100·backlog 최신 절·validation §55·구현 계획 P8/측정 계약 §5.5와 해당 코드/시험만 읽는다. Claude/P0~P8-B5나 과거 검토 전문을 반복하지 않는다.
+2. 다음은 수동 A 동일 provider collector/allowlist import·누락/중복/외래 귀속이다. 실행 순서·입력·의존 전달은 사람이 결정한다. scheduler 자동 실행/context 선택 없이 동일 수집·소유/종료 경계를 유지한다.
+3. 이어 block 공통 시간/보정·P7 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond·두 검토 gate·질문/승인·E2E 실패·재시작·회고·export 전체 fixture를 진행한다.
+4. 실효 effort·Codex 실효 모델·전체 시간/동시/재시도/RPC 한도 준수·actual CLI는 미확인이다. 요청·버전·예약·회고 선언 일치나 hasMismatch=false로 configurationDigest를 채우지 않는다. 공개 export는 기존 숫자 allowlist만 사용하고 새 선언/모델/기한·원문/경로/hash는 제외한다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존한다. 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않는다. 빌드 전 공간을 확인하고 기존 파일은 삭제하지 않는다. accepted는 별도 사람 평가/원래 검증이고 정산/보관/exit0에서 추정하지 않는다. 기존 미해결 실패·실제 모델/전송/비용/외부/기기/계정/게시·Mac 잠금 경계를 유지한다.
+
+### Workflow P8-B5 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B5·WORKFLOW-099·backlog 최신 절·validation §54·구현 계획 P8/측정 계약 §5.4와 해당 코드/시험만 읽는다. Claude/P0~P8-B4와 과거 검토 전문을 반복하지 않는다.
+2. 실효 모델/effort·전체 실행 한도·별도 회고 지침 비교 계약을 보강한다. 독립 CLI 버전은 합성 실행 파일의 원래 journal/응답/자식 종료 관측이다. actual 설치 CLI/동적 의존성·실효 설정을 증명하지 않는다. Codex reportedModel·요청값·선언 hash·버전 일치로 configurationDigest를 채우지 않는다.
+3. 이어 수동 A 동일 collector/allowlist import·누락/중복/외래 귀속, block 공통 시간/보정·P7 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond 전체 fixture를 진행한다. A의 순서·입력·의존 전달은 사람이 정한다.
+4. 공개 export는 기존 숫자 allowlist만 사용한다. 버전/요청/조건 근거·원문/경로/답변/수동 이유·회고/보관/개선/평가·검증 본문은 제외한다. 사람 전체 시간 partial/unknown·legacy nil·별도 정산과 accepted의 독립 평가를 유지한다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존하고 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않는다. 빌드 전 공간을 확인한다. 이전 미해결 실패·actual 비용/전송/외부 서비스·Mac 잠금 경계를 유지하며 우회하지 않는다.
+
+### Workflow P8-B4 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B4·WORKFLOW-098·backlog 최신 절·validation §53·구현 계획 P8/측정 계약과 ModelRequest/adapter/collector·관련 시험만 읽는다. Claude/P0~P8-B3와 과거 검토 전문을 반복하지 않는다.
+2. 독립 CLI 버전 근거·실효 모델/effort·전체 한도·회고 지침 비교 계약을 보강한다. modelRequest는 실제 요청 전달 관측이며 수락/실효 조건은 아니다. Codex reportedModel·선언 hash·요청값으로 configurationDigest를 채우지 않는다. actual gate는 닫혀 있다.
+3. 이어 수동 A 동일 collector/allowlist import·누락/중복/외래 귀속, block 공통 시간/보정·P7 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond 전체 fixture를 진행한다. 수동 순서·입력·의존 전달은 사람이 정한다.
+4. 공개 export는 기존 숫자 allowlist만 사용한다. 요청 모델/effort·조건 근거·원문/경로/답변/수동 이유·회고/보관/개선/평가·검증 본문은 제외한다. 사람 전체 시간 partial/unknown·legacy nil·별도 정산과 accepted의 독립 평가를 유지한다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존한다. 새 개발 worktree/subagent/commit/push/PR/merge를 만들지 않는다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다. §48/§42/§40과 이전 미해결 실패·P7 대형 회고/unknown 복구/개선 수정·철회·metadata1MiB/전체 human ledger 무효화/평가 수정 UX는 남는다.
+
+### Workflow P8-B3 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B3·WORKFLOW-097·backlog 최신 절·validation §52·구현 계획 P8/측정 계약과 ConfigurationEvidence/StudyConfigurationAudit·관련 변경 코드/시험만 읽는다. Claude/P0~P8-B2와 과거 검토 전문을 반복하지 않는다.
+2. 요청 모델/effort를 adapter의 실제 요청과 연결하고 CLI 버전의 독립 근거·실효 모델/한도·회고 지침 비교 계약을 보강한다. 현재 collector는 실행 파일/전달 지침/검토 지점만 원래 binding과 대조한다. Codex reportedModel을 effectiveModel로 바꾸거나 선언 hash로 configurationDigest를 채우지 않는다. actual gate는 닫혀 있다.
+3. 수동 A 동일 collector/타이머·allowlist import·누락/중복/외래 귀속, block 공통 시간/보정·P7 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond 전체 fixture를 이어간다. 수동 순서·입력·의존 전달은 사람이 정한다.
+4. 새 API는 로컬 읽기 전용 진단이고 `hasMismatch == false`는 완전성/동일성 증명이 아니다. 공개 export는 기존 숫자 allowlist만 사용한다. 사람 전체 시간 partial/unknown·legacy nil·별도 보관 정산 gate와 accepted의 독립 평가를 유지한다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존한다. §48/§42/§40 및 이전 미해결 실패·P7 대형 회고/unknown 복구/개선 수정·철회·metadata1MiB/전체 human ledger 무효화/평가 수정 UX는 별도 남는다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다. 최종 릴리스/보존은 §52를 따른다.
+
+### Workflow P8-B2 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B2·WORKFLOW-096·backlog 최신 절·validation §51·구현 계획 P8/측정 계약과 StudyConfiguration/Study/StudyMeasurement/Store 및 새 시험만 읽는다. Claude/P0~P8-B1과 과거 검토를 반복하지 않는다.
+2. 구조화 사전 선언을 원래 adapter/collector의 requested/effective model·effort·CLI 버전/실행 hash·지침/검토/한도 근거와 대조한다. 현재 선언만 저장/검사하며 실효 근거는 없다. Codex reportedModel을 effectiveModel로 승격하거나 선언 hash를 configurationDigest로 복사하지 않는다. 실제 모델 gate는 닫혀 있다.
+3. 수동 A의 동일 collector/타이머·allowlist import·누락/중복/외래 귀속, block 공통 시간/보정·P7 타이머 중복 방지, 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export, 두 프로젝트 diamond 전체 fixture를 계속한다. 수동 A 실행 순서·입력·의존 전달은 사람이 정한다.
+4. 정산은 terminal 실행 또는 원래 검증된 보관 receipt+현재 전체 종료 digest와 완전 usage가 필요하다. 업무 상태/merge/exit0/보관에서 accepted를 추정하지 않는다. 새 Workspace 시험은 작은 회고 근거 fixture이며 대형 회고/부모 SIGKILL/native UI/actual 파일럿 성공이 아니다.
+5. 같은 checkout/단일 agent·모든 미커밋을 보존한다. 실제 원문/모델/비용/서비스·기기·계정·게시/사용자 checkout·Git 경계, 이전 §48/§42/§40 및 과거 실패와 P7 대형 회고/unknown 복구/개선 수정·철회를 유지한다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다.
+
+### Workflow P8-B1 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-B1·WORKFLOW-095·backlog 최신 절·validation §50·구현 계획 P8/측정 계약과 새 Study/StudyMeasurement·Store/Workspace·시험만 읽는다. P0~P8-A나 과거 검토 전문을 반복하지 않는다.
+2. P8-B 남은 gate를 보강한다. manifest는 현재 protocol 본문/version·app version·seed·배정·base·평가표·고정 command/file digest를 고정한다. 모델/effort/CLI·지침/검토/한도 조건을 구조화하고 실제 원래 adapter/collector 근거와 대조하기 전에는 configurationDigest를 채우지 않는다. 사람 시간 전체 포착·공통 시간은 아직 미확정이다.
+3. 평가·정산 저장의 before/after fault·재개방, 실제 Workspace의 전체 종료 근거 정산 성공/실패·정산 후 늦은 usage·취소를 보강한다. 현 등록/시작 fault와 정산 oracle 단위 시험을 이 통합 검증으로 확대하지 않는다. 현재 schema-1 metadata payload 1MiB 한도를 유지하며 대형 기록 분할은 별도다.
+4. 이어 수동 A 동일 collector/타이머·allowlist import·누락/중복/귀속, block 공통 시간/보정·P7 타이머 중복 방지, 실제 성과 사용 기록/비교·원자료/coverage/빈 상태/명시 export와 두 프로젝트 diamond 전체 fixture를 구현한다. 수동 A의 실행 순서·입력·의존 전달은 사람이 정하며 scheduler로 자동 실행하지 않는다.
+5. 같은 checkout·단일 agent·미커밋/기존 파일을 보존한다. actual 모델/파일럿·원문 전송/비용/사용자 checkout/서비스/기기/계정/게시와 Git 경계를 유지한다. 기존 P7 대형 회고/unknown 복구·§48/§42/§40 및 과거 실패는 미해결이다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다.
+
+### Workflow P8-A 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P8-A·WORKFLOW-094·backlog 최신 절·validation §49와 구현 계획 P8/측정 계약·새 비교/변환/export 코드 및 필요한 저장/UI 코드만 읽는다. P0~P7-F와 완료한 숫자 계산/serializer를 반복하지 않는다.
+2. P8-B는 사전 study manifest·배정/고정 평가표·base/candidate 근거·지연 평가/정산 기록의 영속 gate와 `WorkflowMeasurementDataset` projection이다. 배정/공통 시간 배분은 실행 전에 고정한다. accepted는 업무 완료/merge/exit0에서 추정하지 않는다.
+3. 수동 A에는 같은 collector/타이머를 연결하되 실행 순서·입력·의존 전달은 사람이 정한다. allowlist import·외래/중복/누락 ledger 검사와 block 공통 시간의 중복 없는 기록/보정이 필요하다. 현재 projection의 ledgerComplete/isSettled/configurationDigest는 미확정이며 원래 호출/고정 protocol·평가 근거 대조 뒤에만 확정한다.
+4. 실제 `성과 > 사용 기록/비교 측정`·원자료/coverage/빈 상태·명시 export UI와 두 프로젝트 diamond·Claude 두 gate·질문/승인·E2E 실패·재시작·회고·export 통합 fixture를 검증한다. 실제 모델 smoke/파일럿은 별도 허용 전까지 실행하지 않는다.
+5. 같은 checkout·단일 agent·미커밋·원래 workflow/manifest를 보존한다. SQL/schema·빌드 설정/새 개발 worktree/subagent·Git 협업을 임의로 바꾸지 않는다. 이전 §48·§42·§40 및 과거 미해결 실패·P7 대형 회고/unknown 복구는 별도 남긴다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다.
+
+### Workflow P7-F 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-F·WORKFLOW-093·backlog 최신 절·validation §48과 구현 계획 P8/측정 계약·관련 코드/시험만 읽는다. 기존 Claude/P0~P7-E 전문과 완료한 추가 절차/미래 지침 연결을 반복하지 않는다.
+2. P8 성과/비교·수동 A/block 공통 시간/사전 배분·익명 export를 계속 구현·검증한다. K1/K2/K3·실패/미확인 분모·coverage를 재계산할 수 있게 하고 실제 자료가 없으면 빈 상태를 표시한다.
+3. 개선 이력/본문/이유·회고/초안/보관 receipt/proof·원문/경로/수동 이유/오류는 공개 export에서 제외한다. 실제 모델 smoke/파일럿은 별도 허용 경계를 유지하며 합성 후속에는 추가 승인 질문이 필요 없다.
+4. 추가 절차는 사람 작성/누적 방식이며 적용문 수정/철회·자동 제안·대형 회고 생성/unknown 복구 UX는 남아 있다. 기존 작업의 고정 scope/manifest·필수 지침/권한·원래 결과를 소급 수정하지 않는다.
+5. 최종64개 통과와 별도로 확장151개 중 기존 후속 검토 대기1실패/단독1통과 및 이전 미해결 실패를 유지한다. 같은 checkout·단일 agent·미커밋 보존, 새 개발 worktree/subagent·commit/push/PR/merge 없음, 실제 모델/전송/비용/사용자 checkout/서비스/기기/계정/게시·Mac 잠금 접근 경계를 유지한다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다.
+
+
+### Workflow P7-E 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-E·WORKFLOW-092·backlog 최신 절·validation §47과 P7 남은 요구/관련 코드·시험만 읽는다. 기존 Claude/P0~P7-D 전문과 완료한 자동 보관을 반복하지 않는다.
+2. 개선 diff·적용/보류/제외·새 지침 version을 실제 회고 화면에 연결하고 미래 작업부터 사용한다. 기존 ContextManifest·원래 결과·권한 규칙을 소급 변경하지 않는다.
+3. 이어 P8 성과/비교·수동 A/block 공통 시간/사전 배분·익명 export를 진행한다. 회고/초안/보관 receipt/proof·원문/경로/수동 이유/오류는 공개 export에서 제외한다. 실제 모델 smoke/파일럿은 별도 허용 경계를 유지한다.
+4. 자동 보관은 회고 생성/원래 호출 확인에서만 실행하며 읽기 전용 load/open은 재실행하지 않는다. 보관 실패/재개방에는 receipt 조회 후 기존 명시 보관을 사용한다.32KiB 초과 전체 근거의 분할 생성과 unknown 호출 복구 UX는 별도 남은 범위다.
+5. 관련123개 회귀·정적 렌더의 버튼 placeholder 한계·release/보존은 §47을 따른다. 빌드 전 공간을 확인하고 기존 파일을 삭제하지 않는다. 같은 checkout·단일 agent·미커밋·실제 모델/추가 전송/비용/사용자 checkout/외부 서비스·Git 경계를 유지한다. 승인된 합성 후속은 추가 승인 질문 없이 계속한다.
+
+
+### Workflow P7-D 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-D·WORKFLOW-091·backlog 최신 절·validation §46과 P7 남은 요구/관련 코드·시험만 읽는다. 이전 Claude/P0~P7-C 전문을 반복하지 않는다.
+2. 명시 보관의 gate·원래 결과 보존·활성/보관 목록은 연결했다. 자동 보관은 아직 없다. 완료 회고 뒤 자동 연결 시 보관 실패가 저장된 회고/개발 결과를 실패로 바꾸지 않게 하고 화면도 새 보관 기록을 조회하도록 연결한다.32KiB 회고 한도/큰 완료 작업의 분할 생성은 별도 남은 제약이다.
+3. 개선 diff·적용/보류/제외·새 지침 version을 실제 화면에 연결하고 미래 작업부터 사용한다. 이어 P8 성과/비교·수동 A/block 시간/사전 배분·익명 export를 진행한다. 회고/초안/보관 proof/원문/경로/수동 이유/오류는 공개 export에서 제외한다.
+4. 최종 관련 회귀·릴리스·보존과 선행 실패는 §46을 따른다. native/부모 SIGKILL/전체 suite/actual gate 및 이전 결합 실패는 별도다. 빌드 전 디스크 공간을 다시 확인하고 기존 파일을 삭제하지 않는다.
+5. 같은 checkout·단일 agent·모든 미커밋을 보존한다. 승인된 합성 후속은 추가 승인 질문 없이 계속한다. commit/push/PR/merge·새 개발 worktree/subagent·실제 모델/추가 개인 전송·비용·사용자 checkout 반영·외부 서비스/기기/계정/게시·Mac 잠금 접근은 하지 않는다.
+
+
+### Workflow P7-C 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-C·WORKFLOW-090·backlog 최신 절·validation §45와 P7 남은 요구/관련 코드·시험만 읽는다. 기존 Claude/P0~P6·P7-A/B 전문을 반복하지 않는다.
+2. 합성 회고 생성·인용 검증·같은 작업 usage·실패한 회고만 재시도는 연결했다. 미확인 호출은 원래 실행 조회만 허용하며 파일 부재/usage final로 종료를 확정하지 않는다.32KiB를 넘는 입력은 예약 전에 실패하며 대형 기록 분할 처리는 아직 없다.
+3. 다음은 **결과/회고 저장·모든 provider/검증/반영/E2E 자식 종료 근거를 대조한 보관**이다. 원래 결과/기한/시도/ContextManifest와 원문/worktree를 유지한다. 새로운 회고 runtime 자식과 pending 호출도 보관 gate에 반드시 포함한다. 조회 API나 표시만으로 보관 구현을 주장하지 않는다.
+4. 개선 diff·적용/보류/제외·새 지침 version을 실제 사용자 흐름에 연결하고 미래 작업부터 사용한다. 이어 P8 성과/비교·수동 A/block 공통 시간/사전 배분·익명 export를 진행한다. 회고 본문/원문/경로/수동 이유/오류는 공개 serializer에서 제외한다.
+5. 최종124개 회귀와 릴리스/보존·선행 컴파일 실패는 §45를 따른다. native/부모 SIGKILL/전체 Swift/Python/actual gate와 이전 결합 실패는 별도다. 빌드 전에 공간을 다시 확인하고 기존 파일을 삭제하지 않는다.
+6. 같은 checkout·단일 agent·모든 미커밋을 유지한다. 승인된 합성 후속에는 추가 승인 질문이 필요 없다. commit/push/PR/merge·새 개발 worktree/subagent·실제 모델/추가 개인 원문 전송·비용·사용자 checkout 반영·외부 서비스/기기/계정/게시·Mac 잠금 접근을 하지 않는다.
+
+
+### Workflow P7-B 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-B·WORKFLOW-089·backlog 최신 절·validation §44와 P7 남은 요구/관련 코드·시험만 읽는다. P7-A·기존 Claude/P0~P6 전문을 반복하지 않는다.
+2. 다음은 **합성 Codex 회고 생성**이다. P7-B의 `WorkflowRetrospectiveRecord`는 불변 근거 모음이다. 실제 회고 초안·관찰/원인 가설·유효한 근거 인용 검증·같은 작업의 회고 usage·실패한 회고만 재시도하는 흐름을 연결한다. 현재 usage 집계는 계획/실행 호출만 포함하며 회고 호출은 아직 없다.
+3. 이어 결과/회고 저장·모든 제공자/검증/반영/E2E 자식 종료 근거 뒤 보관하고 원문/worktree는 삭제하지 않는다. 원래 실패/기한/횟수는 유지한다. 개선 diff·적용/보류/제외를 실제 화면에 연결하고 새 지침 version은 미래 작업부터 사용한다.
+4. 이어 P8 성과/비교 측정·수동 A/block 공통 시간/사전 배분·익명 export를 진행한다. 사람 시간의 포착 완전성을 자동 확정하거나 설문·usage 누락을0으로 채우지 않는다. 회고 근거 본문/오류/이유/경로는 로컬 자료이며 공개 export에 넣지 않는다.
+5. 최종88개 통과·새 UI fixture 실패 및 외래 응답 회귀는 §44를 따른다. 기존 결합 실패와 native/부모 SIGKILL/전체 suite/actual gate 미검증을 분리 유지한다. 빌드 전 디스크 여유를 확인하고 기존 파일은 삭제하지 않는다.
+6. 같은 checkout·단일 agent·모든 미커밋을 보존한다. 합성 후속에 추가 승인 질문은 필요 없다. commit/push/PR/merge·새 개발 worktree/subagent·실제 모델/추가 원문 전송·비용·사용자 checkout 반영·외부 서비스/기기/계정/게시 및 Mac 잠금 접근을 하지 않는다.
+
+
+### Workflow P7-A 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P7-A·WORKFLOW-088·backlog 최신 절·validation §43와 P7 회고/보관/지침 관련 코드·시험만 읽는다. MASTER_PLAN 전체와 이전 Claude/P0~P6 검토를 반복하지 않는다.
+2. 사람 측정은 구현되어 있다. 다음은 P7의 결과/실패/수동 개입/검증/usage 근거 수집 → 합성 Codex 회고 요청/usage 귀속 → 회고 실패만 재시도 → 결과/회고 저장·모든 자식 종료 확인 후 보관 → 개선 diff와 미래 지침 version 적용이다. 실제 목록·상세·적용/보류/제외 사용자 흐름을 연결한다. 원문/worktree를 삭제하거나 원래 실패를 성공으로 바꾸지 않는다.
+3. 이어 P8 성과/비교 측정·수동 A·block 공통 시간/동일 배분·익명 export를 진행한다. P7-A의 기록된 구간 합계를 완전한 K1로 자동 채택하지 않는다. 선택 설문/시간 누락은 0으로 채우지 않는다.
+4. §43 최종81개 통과와 이전 결합 실패를 분리한다. native/키보드/큰 글씨·부모 SIGKILL·전체 Swift/Python·actual gate는 미검증이다. 빌드 전 디스크 여유를 확인하며 기존 파일을 삭제하지 않는다.
+5. 같은 checkout·단일 agent·모든 미커밋을 보존한다. 합성 후속은 추가 승인 없이 진행하되 commit/push/PR/merge·새 개발 worktree/subagent·실제 모델/개인 전송·비용·사용자 checkout 반영·외부 서비스/기기/계정/게시와 Mac 잠금 접근을 하지 않는다.
+
+### Workflow P6-K 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-K·WORKFLOW-087·backlog 최신 절·validation §42와 P7 관련 설계/코드/시험만 읽는다. 이전 Claude 검토·P0~P6 전문을 반복하지 않는다. 같은 checkout·단일 agent·모든 미커밋을 보존한다.
+2. P7 회고/보관·지침/사람 측정부터 계속한다. 결과/실패/수동 개입/검증/usage의 근거를 모으고 회고 저장 실패만 재시도한다. 종료 확인·근거 저장 뒤 보관하며 원문/worktree를 삭제하거나 원래 실패를 성공으로 바꾸지 않는다. 개선은 미래 지침 version, 선택 설문 미응답은 누락으로 보존한다. 이후 P8 성과/export를 진행한다.
+3. 새 초안은 별도 목표·현재 scope·계획/검토/승인이다. 원래 실행의 control/deadline/결과·예약/시도 횟수와 기존 base·검토 gate를 전역 완화하지 않는다. 기존 메뉴/조회 API만으로 사용자 흐름을 대신하지 않는다.
+4. §42의 최종75개 통과와 기존31개 중1실패/단독 대조를 구분한다. §40의 기존22개 중4실패/6 issues 및 P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패를 별도로 유지한다. 빌드 전에 디스크 여유를 다시 확인하고 기존 파일을 삭제하지 않는다.
+5. 승인된 합성 후속에는 추가 승인 질문이 필요 없다. commit/push/PR/merge·새 개발 worktree·subagent·실제 모델/개인 원문 전송·사용자 checkout 반영·비용/외부 서비스/기기/계정/게시를 실행하지 않는다. Mac 잠금 접근을 반복하거나 우회하지 않는다.
+
+
+### Workflow P6-J 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-J·WORKFLOW-086·backlog 최신 절·validation §41과 새 구현 후속에 필요한 코드/시험만 읽는다. MASTER_PLAN 전체·과거 Claude/P0~P6 전문을 반복하지 않는다. 같은 checkout·단일 agent·모든 미커밋을 보존한다.
+2. 기한 경과·미완료/미승인 작업에서 원래 실행/근거·기한·실패·예약/시도 횟수를 보존하는 새 구현 초안/출처·중복 방지·새 계획 승인 사용자 흐름을 연결한다. 기존 `새 작업` 메뉴/안내나 조회 API만으로 대체하지 않는다. 새 최초 반영 승인은 이미 검토 승인된 후보만 처리하며 이 분기를 구현한 것이 아니다.
+3. 이어 P7 회고/보관·지침/사람 측정과 P8 성과/export를 진행한다. 모든 새 동작은 별도 실행/승인 경계이며 원래 control/deadline/결과를 되돌리지 않는다. 전체 aggregate terminal/보관 전이는 아직 없다.
+4. §41의 실제 통과 집합과 §40의 기존 결합22개 중4실패/6 issues·각 단독 통과·초기1초 시험을 구분한다. 앞선 P6-H/P6-B/P5-B/P3-O/P3-L·성능 실패와 원인을 합치거나 해결로 닫지 않는다. 빌드 전에 공간을 재확인하고 기존 파일을 삭제하지 않는다.
+5. 합성 후속은 추가 승인 없이 진행한다. Git 협업·새 개발 worktree·subagent·실제 사용자 checkout 반영/모델·추가 개인 전송·비용/외부 서비스/기기/계정/게시를 실행하지 않는다. Mac 잠금 접근을 반복하거나 우회하지 않는다.
+
+
+### Workflow P6-I 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-I·WORKFLOW-085·backlog 최신 절·validation §40과 관련 코드/시험만 읽는다. MASTER_PLAN 전체·이전 Claude/P0~P6-H 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 반영 intent가 생기기 전 기한 경과 작업의 사용자 흐름을 이어간다. 현재 continuation은 기존 merge intent를 전제로 하므로 처음 반영 승인 전 기한이 지난 작업을 해결했다고 하지 않는다. 새 구현 경계와 기존 승인 후보의 새 반영 경계를 구분하고 원래 기한/control/결과/횟수·기존 전역 gate를 바꾸지 않는다.
+3. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다. 새 continuation 파일·intent/명령 연결과 원래 실행/종료 확인/취소·새 반영/E2E history를 함께 대조한다. aggregate terminal/보관 전이는 아직 없다. 조회 API만 추가하지 않는다.
+4. §40의 새 시험35/기존 기한·검토38 통과와 기존 결합22개 중4실패(6 issues)·각 단독 대조를 구분한다. 초기1초 시험도 별도 기록이다. 기존 P3-O/P3-L·성능·P5-B/P6-B/P6-H 실패와 원인을 합치지 않는다. 빌드 전에 공간을 확인하며 기존 파일은 삭제하지 않는다.
+5. commit/push/PR/merge·새 개발 worktree·subagent·실제 사용자 checkout 반영·실제 모델/추가 개인 전송·비용·외부 서비스/기기/계정·게시는 하지 않는다. Mac 잠금 접근을 반복하거나 우회하지 않는다. 합성 후속에는 추가 승인 질문이 필요 없다.
+
+
+### Workflow P6-H 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-H·WORKFLOW-084·backlog 최신 절·validation §39와 관련 코드/시험만 읽는다. MASTER_PLAN 전체·Claude/P0~P6-G 전문은 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 기한 경과 후 계속 진행하는 사람 승인 복구 UX를 실제 Workspace/화면으로 이어간다. 현재 종료 확인은 실행 권한이 아니며 새 반영/파일 갱신/E2E는 기존 기한·현재성·검토 gate로 차단된다. 원래 기한/control/결과/횟수를 수정하거나 전역 gate를 완화해 우회하지 않는다. 승인 근거·범위·현재성·새 실행 경계를 명확히 한다.
+3. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다. 새 종료 확인/취소·새 반영 승인·E2E history를 원래 실행 근거와 함께 대조한다. aggregate terminal/보관 전이는 아직 없으며 조회 API만으로 사용자 흐름을 대신하지 않는다.
+4. 이번 결합32개 중 기존 취소 시험1개 실패(30초 뒤 review nil)와 단독1개 통과를 구분한다. 원인 미확정이며 선행 P3-O/P3-L·성능·P5-B·P6-B 실패와 합치거나 후속 통과로 닫지 않는다. 빌드 전 공간을 확인한다.
+5. 기존 파일 삭제·commit/push/PR/merge·새 개발 worktree·subagent·실제 사용자 checkout 반영·실제 모델/추가 개인 전송·비용·외부 서비스/기기/계정·게시는 하지 않는다. Mac 잠금 접근을 반복하거나 우회하지 않는다. 합성 후속에는 추가 승인 질문이 필요 없다.
+
+### Workflow P6-G 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-G·WORKFLOW-083·backlog 최신 절·validation §38과 관련 코드/시험만 읽는다. MASTER_PLAN 전체·Claude/P0~P6-F 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 미확인 반영/E2E 자식과 기한 경과 후 계속 진행하는 사람 확인 복구 UX를 실제 Workspace/화면으로 이어간다. 현재 취소 경로는 정확한 미반영 상태와 자식 종료가 확인된 경우만 허용하며, 기한 경과 새 승인은 차단한다. 기존 base·현재성·기한·검토 gate를 전역 완화하지 않고 원래 결과를 성공으로 바꾸지 않는다.
+3. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다. 원래 취소/새 승인·반영·E2E와 실행 근거를 다시 대조해야 하며 aggregate terminal/보관은 아직 없다.
+4. §38의 실제 검증과 기존 미해결 gate를 유지한다. 빌드 전 공간을 확인한다. 기존 파일 삭제·실제 사용자 checkout 반영·실제 모델/추가 원문 전송·비용·외부 서비스/기기/계정·게시·commit/push/PR/merge·새 개발 worktree·subagent는 하지 않는다. 합성 후속에는 추가 승인 질문이 필요 없다.
+
+
+### Workflow P6-F 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-F·WORKFLOW-082·backlog 최신 절·validation §37과 관련 코드/시험만 읽는다. MASTER_PLAN 전체·Claude/P0~P6-E 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 미반영 intent 취소/새 승인과 미확인 자식 또는 기한 경과의 사람 확인 복구 UX를 실제 Workspace/화면으로 이어간다. 기존 base·현재성·기한·검토 gate를 전역 완화하거나 기존 결과를 성공으로 바꾸지 않는다. 반영 intent 존재 시 기존 구현 제어는 계속 차단하며 전용 복구 동작으로 처리한다.
+3. 이어 P7 회고/보관·지침/사람 측정, P8 성과/export를 계속한다. 전체 진행 요약은 관측값이며 aggregate terminal/보관 전이는 아직 구현하지 않았다. 새 회고/보관은 원래 실행·반영·E2E 근거를 다시 대조해야 한다.
+4. §37의 실제 검증 범위와 기존 미해결 gate를 유지한다. 빌드 전 공간을 확인하고 기존 파일 삭제·실제 사용자 checkout 반영·실제 모델/추가 원문 전송·비용·외부 서비스/기기/계정·게시·commit/push/PR/merge·새 개발 worktree·subagent는 하지 않는다. 합성 후속에는 추가 승인 질문이 필요 없다.
+
+### Workflow P6-E 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-E·WORKFLOW-081·backlog 최신 절·validation §36과 관련 코드/시험만 읽는다. MASTER_PLAN 전체·Claude/P0~P6-D 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 반영/E2E 이후 전체 진행 상태와 후속 재개를 실제 Workspace/화면에 연결한다. 현재 원래 작업의 aggregate/실행 control은 반영/E2E 결과와 별개이므로 완료·실패·미설정/미실행·미확인을 정확히 구분한다. 기존 후보 성공을 E2E나 작업 전체 성공으로 승격하지 않는다.
+3. 미반영 intent 취소/새 승인과 미확인 자식 또는 기한 경과의 사람 확인 복구 UX를 이어간다. 기존 base·현재성·기한·검토 gate를 전역 완화하지 않는다. 이어 P7 회고/보관·지침·사람 측정, P8 성과/export를 계속한다.
+4. §36의 실제 검증 범위와 기존 미해결 gate를 유지한다. 빌드 전 디스크를 확인하고 기존 파일 삭제·실제 사용자 checkout 반영·실제 모델/추가 원문 전송·비용·외부 서비스/기기/계정·게시·commit/push/PR/merge·새 개발 worktree·subagent는 하지 않는다. 합성 후속 구현에는 추가 승인 질문이 필요 없다.
+
+### Workflow P6-D 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-D·WORKFLOW-080·backlog 최신 절·validation §35와 새 보완 코드/시험만 읽는다. MASTER_PLAN 전체나 Claude/P0~P6-C 검토를 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 계획 P6의 실패 fingerprint와 원래 artifact/candidate에 묶인 후속 초안 중복 방지를 실제 Workspace/화면에 연결한다. E2E 실패가 기존 반영을 되돌리거나 새 작업을 자동 실행하지 않도록 한다. 단순 조회 API로 대체하지 않는다.
+3. 반영/E2E 이후 전체 진행 상태와 후속 재개, 미반영 intent 취소/새 승인, 미확인 자식 또는 기한 경과의 사람 확인 복구 UX를 이어간다. 원래 base·현재성·기한·검토 gate를 전역 완화하지 않는다. 이어 P7 회고/보관·사람 측정, P8 성과/export를 구현한다.
+4. §35의 실제 검증 범위와 미완료 gate를 따른다. P3-O/P3-L·성능·P5-B diamond 지연·P6-B 결합 실패는 유지하며 Mac 잠금에 반복/우회 접근하지 않는다. 빌드 전 디스크를 다시 확인하고 기존 파일을 삭제하지 않는다. commit/push/PR/merge·새 개발 worktree·subagent는 만들지 않는다. 합성 후속에는 추가 승인 질문이 필요 없으며 actual 모델/checkout/전송·비용/외부 서비스/기기·계정/게시 경계는 유지한다.
+
+### Workflow P6-C 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-C·WORKFLOW-079·backlog 최신 절·validation §34와 관련 새 코드/시험만 읽는다. MASTER_PLAN 전체·과거 Claude/P0~P6-B 검토 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 계획 P6·설계 §7.1의 후보 보완을 실제 Workspace/화면 흐름으로 구현한다. 명시 선택한 직전 artifact를 입력으로 새 attempt/새 immutable artifact·새 후보·재검증/재검토로 연결한다. 기존 retry는 최초 입력 재시도이므로 보완 입력으로 오인하지 않는다. 실패 fingerprint/artifact에 묶인 후속 초안 중복 방지도 남는다.
+3. 반영/E2E 이후 전체 상태·재개와 미반영 intent 취소/새 승인·미확인 자식/기한 경과의 사람 확인 복구 UX를 이어간다. 원래 base/현재성/기한/검토 gate를 전역 완화하거나 기존 결과를 성공으로 바꾸지 않는다. 이후 P7 회고/보관·사람 측정, P8 성과/export를 계속한다.
+4. 실제 검증 범위와 남은 gate는 §34를 따른다. P3-O/P3-L·성능 및 P5-B diamond 지연은 유지하고 Mac 잠금 접근을 반복/우회하지 않는다. 빌드 전 디스크를 확인하며 기존 파일 삭제·commit/push/PR/merge·새 개발 worktree·subagent는 만들지 않는다. 합성 후속에 새 승인 질문은 필요 없고 actual 모델/사용자 checkout/추가 전송·비용/외부 서비스/기기·계정/게시 경계는 유지한다.
+
+### Workflow P6-B 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-B·WORKFLOW-078·backlog 최신 절·validation §33와 관련 새 코드/시험만 읽는다. 과거 MASTER_PLAN 전체/Claude/P0~P6-A 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 계획 P6·설계 §7.2의 반영 후 E2E를 실제 Workspace/화면 흐름으로 구현한다. 정확한 반영 candidate의 전용 Git 검증 worktree를 고정 등록 명령으로 검사하고, 준비 Git와 검증 자식의 identity/GO/종료·중단/결과를 별도 보존한다. target checkout을 cwd로 쓰거나 원래 runner/base 검사를 전역 완화하지 않는다. 반영 성공과 E2E 실패/timeout/미설정/미실행을 구분하며 자동 revert·재실행하지 않는다.
+3. 보완은 직전 artifact를 입력으로 하는 새 attempt/후보·재검증·재검토로 연결한다. 일반 retry는 이 입력 선택을 대신하지 않는다. 미반영 intent의 명시 취소/새 승인, 종료 미확인·기한 경과 복구 UX도 남는다. 이어 P7 회고/보관·사람 측정, P8 성과/export를 계속한다.
+4. 최종 검증/별도 실패와 남은 gate는 §33을 따른다. 기존 P3-O/P3-L·성능과 P5-B diamond 지연은 유지한다. Mac 잠금 접근을 반복/우회하지 않는다. 빌드 전 디스크를 확인하며 기존 파일 삭제·commit/push/PR/merge·새 개발 worktree·subagent를 만들지 않는다. 실제 사용자 checkout/모델/추가 개인 전송·비용/외부 서비스/기기·계정/게시 경계를 유지한다.
+
+### Workflow P6-A 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P6-A·WORKFLOW-077·backlog 최신 절·validation §32와 관련 새 코드/시험만 읽는다. MASTER_PLAN 전체나 과거 Claude/P0~P5 전문을 반복하지 않는다. 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 구현 계획 P6·설계 §7.2를 기준으로 정확한 후보의 명시 합성 반영/CAS·두 tree 갱신·중단 관측/사람 승인 복구·별도 E2E를 구현한다. 조회 snapshot을 durable 승인으로 쓰지 않는다. 기존 artifact/open/planning scope/runner의 base HEAD 가정 때문에 반영 후 복원이 막히는 경계를 먼저 해결하되 전역 검사를 완화하지 않는다. 후보 보완은 새 artifact/후보·재검증·재검토로 연결한다. 지금 화면에는 조회와 기존 review 결정만 있다.
+3. P7 회고/보관·사람 측정, P8 성과/export를 계속한다. P6/P5 전체와 실제 모델·actual gate는 아직 미완료다. 기존 실패·성능을 후속 통과로 닫지 않는다. Mac 잠금 접근을 반복/우회하지 않는다.
+4. 빌드 전 여유 공간을 확인한다. 기존 파일 삭제·commit/push/PR/merge·새 개발 worktree·subagent는 하지 않는다. 실제 사용자 checkout·모델/추가 개인 전송·비용/외부 서비스/기기·계정/게시 경계를 유지한다. 합성 후속에는 새 승인 질문이 필요 없다.
+
+### Workflow P5-B 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P5-B·WORKFLOW-076·backlog 최신 절·validation §31과 관련 코드/시험만 먼저 읽는다. 같은 checkout/단일 agent·미커밋을 보존하고 MASTER_PLAN 전체나 과거 Claude/P0~P5-A 전문은 반복하지 않는다.
+2. 요청 도착순/원문 창·두 프로젝트 diamond 실제 owner·취소/close·준비 중 pause/resume·후속 부모 종료의 합성 범위는 §31의 최종 결과를 따른다. 실제 UI/성능·복원 부분 준비물 복구 UX는 미완료다. 디스크를 확인하고, 공간이 부족하면 §31의 index/debug 심볼을 끈 실행을 구분해 기록한다. 기존 파일 삭제는 허용된 것으로 간주하지 않는다.
+3. `docs/workflow-mvp-implementation-plan.md` P6와 설계 §7.2를 읽고 기존 candidate/runner/review 경계를 재사용해 후보 검토/보완→정확한 후보의 명시 합성 반영→E2E 흐름을 구현한다. API만 추가하고 화면 완료라고 하지 않는다. 실제 사용자 checkout에는 반영하지 않는다.
+4. 이어 P7 회고/보관·사람 측정, P8 성과/export를 계속한다. Mac 잠금이 지속되면 UI 접근을 반복/우회하지 않는다. P3-O/P3-L 원래 실패·성능은 별도로 유지하고, 실제 모델/전송·비용/외부 서비스/기기·계정/게시 경계를 지킨다. 합성 후속은 추가 승인 불필요다.
+
+### Workflow P5-A 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P5-A·WORKFLOW-075·backlog 최신 절·validation §30와 관련 코드/시험만 먼저 읽는다. 같은 checkout/단일 agent·모든 미커밋을 보존하고 MASTER_PLAN 전체나 이전 Claude/P0~P4-B 전문은 반복하지 않는다.
+2. P5 요청함·원래 scope 답변·접수 전용 조회·전역 event delta/gap 복원·owner 결과 확정/후속 검토가 현재 화면에 연결됐다. 남은 원문 열기·요청 도착순·두 프로젝트 diamond 실제 owner E2E·취소/부모 종료/준비 중 일시정지 경계를 보완한다. 최신 검증/fixture는 §30을 따른다.
+3. 이어 P6 통합 후보·Claude 보완·명시 반영/E2E, P7 회고/사람 측정, P8 성과/export를 계속한다. 합성 후속은 추가 승인 불필요다. Mac 잠금이 유지되면 UI 접근을 반복하거나 우회하지 않는다. P3-O/P3-L 원래 결합 실패와 성능 문제는 분리해서 조사하며 실제 모델/전송·비용/외부 서비스/기기·계정/사용자 브랜치 반영/게시 경계를 유지한다.
+
+### Workflow P4-B 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P4-B·WORKFLOW-074·backlog 최신 절·validation §29와 관련 코드/시험만 읽는다. 같은 checkout/단일 agent·모든 미커밋을 보존하고 이전 Claude 검토/P0~P4-A 전문을 반복하지 않는다.
+2. 계획 호출/승인 접수/미제출 최초 시작 복구와 planning usage 집계는 현재 화면에 연결됐다. 다음은 P5의 live owner provider 답변·event sequence·자동 finalize/후속 단계 진행·확인할 일 화면이다. 기존 router/bridge/orchestrator를 재사용하며 조회 API만 늘려 완료로 표시하지 않는다. 합성 후속에 추가 승인 질문은 필요 없다.
+3. 실제 UI 가용성은 Mac 잠금으로 차단됐다. 잠금이 지속되면 반복 접근/우회를 하지 않고 미검증으로 남긴다. P3-O/P3-L 원래 결합 실패·성능 gate는 별도 근거로 조사하며 P6~P8도 계속한다. 실제 모델/추가 전송·비용·외부 서비스/기기/계정/사용자 브랜치 반영·게시 경계는 유지한다.
+
+### Workflow P4-A 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P4-A·WORKFLOW-073·backlog 최신 절·validation §28과 실제 코드/시험을 먼저 읽는다. 이전 Claude 검토/P0~P3-Q 전문을 반복하지 않는다. 같은 checkout/단일 agent·미커밋을 보존한다.
+2. P4 새 작업→계획 검토→명시 승인→합성 단계 시작은 연결됐다. 계획 호출의 미확인/실패/완료 후 aggregate 저장 실패를 원래 intent/runtime 근거로 복구하는 UI, 명시 미접수 확인, 계획·검토 usage 귀속/집계를 먼저 보완한다. 이어 현재 Workspace owner에서 P5 live provider 답변·event sequence·후속 finalize/단계 진행과 native UI를 연결한다. Mac 잠금이 지속되면 UI 도구를 반복하지 않고 미검증으로 남긴다.
+3. P3-O/P3-L 원래 결합 실패·성능 gate는 별도로 조사하고 P6~P8 계획도 계속한다. 이번79개로 과거 실패나 실제 제품 gate를 닫지 않는다. 실제 모델/추가 개인 원문 전송·비용·외부 서비스/기기/계정/사용자 브랜치 반영·게시 경계를 유지한다. 합성 후속에는 새 승인 질문이 필요 없다.
+
+### Workflow P3-Q 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-Q·WORKFLOW-072·backlog 최신 절·validation §27과 실제 코드/시험을 확인한다. 이전 Claude 검토/P0~P3-P 전문은 반복하지 않는다. 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 복원 전용 Workflow UI와 사람 확인 재개는 연결됐다. 다음은 P4 계획 작성/검토/보완·명시 승인에서 합성 단계 실행까지의 실제 사용자 흐름이다. P5 live provider 답변·event sequence 진행/이력·키보드/큰 글씨/두 프로젝트 UI와 P6~P8을 이어간다. 기존 250ms gate를 포함한 미해결 성능을 UI 연결로 닫지 않는다.
+3. P3-O/P3-L 원래 결합 실패는 좁힌 근거/가설로 조사하고 전체 P3 gate를 별도로 판정한다. 이번69개·static render는 해결 근거가 아니다. 실제 모델/전송/비용·외부 서비스/기기/게시 경계를 유지하며 합성 후속에 재승인 질문은 필요 없다.
+
+### Workflow P3-P 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-P·WORKFLOW-071·backlog 최신 절·validation §26과 관련 코드/시험을 확인한다. 이전 Claude 검토/P0~P3-O 전문은 반복하지 않는다. 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 후보 업무 review 결정/복구·단계 완료 API는 연결됐다. P3-I 기존 code/finalization 사람 확인·원래 기록 조회/재개와 P4/P5 명시 workflow 진입·계획 승인·검토 결정 화면·관측 수명/report·usage summary를 정본 화면/수명에 함께 연결한다. API만으로 UI 완료를 주장하지 않는다.
+3. P3-O/P3-L 원래 결합 실패·성능 미해결을 새75개 통과로 닫지 않는다. 필요한 실패 근거의 좁힌 가설 조사와 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 합성 후속에 새 승인은 불필요하며 실제 모델/전송/비용·외부 변경/기기·게시 경계를 유지한다.
+
+### Workflow P3-O 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-O·WORKFLOW-070·backlog 최신 절·validation §25와 관련 코드/시험만 확인한다. 이전 Claude 검토/P0~P3-N 전문은 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 후보 자동 선택/제출·복구/검토 입력 고정은 연결됐다. 이번82개 결합14실패를 집중 통과로 닫지 말고 원래 로그/좁힌 진단으로 조사한다. 기존 P3-L 및 성능 미해결도 유지한다. 무가설 전체 반복·기준/동시 설정 완화는 하지 않는다.
+3. 업무 review/router 결정 보존·review 단계 완료, P3-I 기존 사람 확인/원래 기록 조회·재개, P4/P5 UI·관측 수명/report·usage summary, 전체 P3 gate와 승인된 이후 계획을 계속한다. 합성 후속에는 새 승인 불필요이며 실제 모델/전송/비용·외부 변경/기기·게시 경계를 유지한다.
+
+### Workflow P3-N 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-N·WORKFLOW-069·backlog 최신 절·validation §24와 관련 코드/시험만 확인한다. 이전 Claude 검토/P0~P3-M 전문은 반복하지 않는다. 같은 checkout/단일 agent·기존 미커밋을 보존한다.
+2. 후보 runner/근거/자격 조회는 연결됐다. 원래 run ID의 자동 selection·제출/복구 orchestration, 업무 review/router·단계 완료, P3-I 사람 확인/원래 해제 기록 조회·재개, P4/P5 UI/관측 수명/report·usage summary와 전체 P3 gate 및 승인된 이후 계획을 계속한다. API를 화면 완료로 표시하지 않으며 합성 후속에는 새 승인이 필요 없다.
+3. 과거 P3-L 실패와 기존 성능 미해결을 유지한다. 필요 시 §22의 원래 진단을 이용해 좁힌 가설만 조사하고, 후속 통과·무가설 전체 반복·기준 완화로 닫지 않는다. 실제 모델/전송/비용/외부 서비스/기기/계정/반영·게시 경계도 유지한다.
+
+### Workflow P3-M 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-M·WORKFLOW-068·backlog 최신 절·validation §23과 관련 소스/시험만 확인한다. 실패 원본이 필요할 때 §22를 읽고 이전 P0~P3-L 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. usage 집계는 연결됐다. UI 관측 수명/report와 새 summary 표시·사람 확인/원래 해제 기록 조회·재개·업무 review/router·통합 candidate validation/전체 P3 gate와 이후 승인 계획을 계속한다. UI 정본은 P4/P5이며 synthetic 후속에는 새 승인 질문이 필요 없다.
+3. P3-L 결합321개/집중44개 실패와 과거 성능 미해결을 유지한다. 이번 좁힌3개·경합8표본은 재현 실패다. 기존 진단을 이용한 가설 조사만 진행하고 전체 부하 무가설 반복·기준 완화·정상 표본으로 종결하지 않는다. 실제 모델/전송/비용/외부 서비스/기기/계정/반영/게시 경계도 유지한다.
+
+### Workflow P3-L 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-L·WORKFLOW-067·backlog 최신 절·validation §22와 실제 Git/관련 코드·시험을 읽고 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 결합321개의 기존3실패는 좁힌 가설/진단으로 조사한다. 관측 loop의 공유4초 예산, afterGO 시험의 실제 checkpoint 도달 여부, 출력 unknown의 responseNotice를 확인한다. 과거40ms/manifest1초도 해결 처리하지 않는다. 최종 집중 통과·임시 계측의 정상 표본은 실패 원인 증거가 아니다. 무가설 전체 반복·timeout/기준 완화를 하지 않는다.
+3. provider 응답10 SIGKILL 경계를 반복 구현하지 말고 UI 관측 수명/report·usage 측정·사람 확인/원래 기록 조회·재개·업무 review/router → 통합 candidate validation/전체 P3 gate 및 승인된 이후 계획을 진행한다. actual gate/추가 전송·비용·서비스·반영·게시 경계를 유지한다. 합성 후속에 새 승인 질문은 필요 없다.
+
+### Workflow P3-K 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-K·WORKFLOW-066·backlog 최신 절·validation §21과 실제 Git/관련 코드·시험을 읽는다. 이전 검토/P0~P3-J 전문을 반복하지 않고 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 결합에서 나타난 기존 승인 종료40ms 단언/manifest1초 poll 실패는 좁힌 가설·계측으로 조사한다. 전체 반복·기준 완화·후속 단독 통과로 닫지 않는다. 후손 수명 fixture 변경은 이 문제들/기존250ms·H100ms·I3초를 해결한 근거가 아니다.
+3. provider 응답 claim/write의 실제 부모 종료 경계 → UI 관측 수명/report·usage 측정·P3-I 사람 확인/원래 기록 조회·재개·업무 review/router → 통합 candidate validation/전체 P3 gate와 승인된 이후 계획을 계속한다. 현재 router는 provider 전용이며 업무 승인/실제 CLI gate는 열지 않는다. 합성 후속에 새 승인은 필요 없다.
+
+### Workflow P3-J 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-J 인계·WORKFLOW-065·backlog 최신 절·validation §20과 실제 Git/관련 코드·시험을 읽는다. 이전 Claude 검토/P0~P3-I 전문을 반복하지 않고 같은 checkout/단일 agent·미커밋을 보존한다.
+2. provider 승인/질문의 업무 귀속·정확 응답/복원 → UI 관측 수명/report·P3-I 사람 확인/원래 해제 기록 조회·재개·review/router → 통합 candidate validation/전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 사용량 nil/unknown/partial·synthetic source와 reported/effective 모델을 구분하고 실제 API/CLI scope gate는 열지 않는다. 합성 후속에 새 승인은 필요 없다.
+3. I의 간헐적3초 timeout4개/8issues는 여전히 원인 미확정이다. 필요 시 좁힌 가설/계측으로 조사하며 전체 반복·timeout/기준 완화로 닫지 않는다. 기존250ms·H100ms·새 usage 관측 영향도 별도 미평가다. 종료 해제 API는 실제 사람 확인용이며 모델 도구에 노출/자동 확인하지 않는다.
+
+### Workflow P3-I 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-I 인계·WORKFLOW-064·backlog 최신 절·validation §19와 실제 Git/관련 코드·시험을 확인한다. 이전 Claude 검토/P0~P3-H 전문을 반복하지 않는다. 같은 checkout/단일 agent·미커밋을 보존한다.
+2. 집중36 tests의 간헐적3초 timeout은 원인 미확정이다. 좁힌5/임시 계측38/최종 결합265 통과로 해결 처리하지 않는다. 필요 시 실패4개와 GO/수집/launcher 실행 구간에 좁힌 가설·계측을 추가하며 무가설 전체 반복·timeout/기준 완화를 하지 않는다. 기존250ms 미해결과 구분한다.
+3. usage observer/collector·provider 승인/usage 귀속, UI 관측 수명/report·사람 확인/review/router·통합 candidate validation과 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 원래 snapshot/확인 재개·해제 감사 조회를 UI 흐름에 연결하고, 해제를 검증 성공/자동 retry로 다루지 않는다. actual gate·원래 binding/unknown 슬롯·예산·후손 invalidation을 유지하며 합성 후속에 새 승인을 요구하지 않는다.
+
+### Workflow P3-H 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-H 인계·WORKFLOW-063·backlog 최신 절·validation §18과 실제 Git/관련 코드·시험만 확인한다. 이전 Claude 리뷰/P0~P3-G 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. runner 자체 부모 SIGKILL/전원 손실의 검증 가능 범위와 미해결 runner/finalization 제출 해제·사람 확인을 실패 회귀부터 진행한다. 최초 selection/progress·runner active 기록/ID·전체 digest를 유지하고 복원 PID signal/unknown 자동 해제를 하지 않는다. 결과 없는 제출은 다른 attempt의 새 검증도 막는다.
+3. usage observer/collector·provider 승인/usage 귀속, UI 관측 수명/report·review/router와 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. `finalizePending`은 provider 시작·검토 승인·통합 candidate validation·전체 완료가 아니다. actual gate·250ms 미해결/새 100ms 관측의 미평가 영향을 유지하며 합성 후속에 새 승인을 요구하지 않는다.
+
+### Workflow P3-G 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-G 인계·WORKFLOW-062·backlog 최신 절·validation §17과 실제 Git/코드/시험만 확인한다. 이전 Claude 리뷰/P0~P3-F 전문을 반복하지 않는다. 같은 checkout/단일 agent·모든 미커밋을 보존한다.
+2. 자동 finalize/validation orchestration을 실패 회귀부터 연결한다. 코드 finish는 저장된 runner 실행 ID만, 문서 finish는 원래 전체 runtime 응답/단계별 계약만 채택한다. `prepareReview`·`currentReviewResult`는 현재 전체 producer 집합/원래 completion에 묶인 검토 조회이며 단계 완료/승인·통합 candidate validation을 대신하지 않는다.
+3. runner 자체 부모 SIGKILL/전원 손실·미해결 활성 실행 해제와 사람 확인, usage observer/collector·provider 승인/usage 귀속, UI 관측 수명/report·review/router와 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 복원 PID를 signal하거나 unknown을 자동 해제하지 않는다. actual gate·250ms 미해결을 유지하며 합성 후속에 새 승인을 요구하지 않는다.
+
+### Workflow P3-F 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-F 인계·WORKFLOW-061·backlog 최신 절·validation §16과 현재 Git/관련 코드/시험만 확인한다. 긴 이전 맥락/Claude 리뷰를 반복하지 않는다. 같은 checkout/단일 agent와 모든 미커밋을 보존한다.
+2. 문서 typed artifact·문서/코드 혼합 DAG·현재 유효 artifact 집합의 candidate/검토 binding을 실패 회귀부터 연결한다. P3-F는 implementation-only bridge이며 필수 export 선택은 존재하는 정확한 파일 목록이다. 자동 finalize/validation orchestration·runner 자체 부모 SIGKILL/미해결 실행 해제도 전체 P3 gate 전에 확인한다.
+3. usage observer/collector·provider 승인/usage 귀속과 UI 관측 수명/report·review/router, 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 원래 binding/복구/unknown 슬롯·예산·후손 invalidation/과거 결과를 유지하며 합성 후속에 추가 승인을 요구하지 않는다. actual gate와 250ms 미해결은 우회하지 않는다.
+
+### Workflow P3-E 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 상단 P3-E 인계·WORKFLOW-060·backlog 최신 절·validation §15와 Git/관련 코드/시험만 확인한다. 긴 과거 맥락/Claude 문서 리뷰는 반복하지 않는다. 같은 checkout/단일 agent와 모든 미커밋을 보존한다.
+2. artifact/export·ContextManifest/runtime dispatch·고정 runner evidence를 연결하고 현재 attempt/stale·후손 invalidation·문서/코드 혼합 DAG 경계를 실패 회귀부터 확인한다. 역사적 runner 결과만으로 업무 완료를 채택하지 않는다. runner 자체 부모 종료/미해결 활성 실행 해제 검증도 전체 P3 gate 전에 확인한다.
+3. usage observer/collector·provider 승인/usage 귀속, UI 관측 수명/report·review/router를 이어가고 전체 P3 gate 뒤 승인된 이후 계획을 계속한다. 기존 binding을 새 예약 전에 열며 원래 command/hash/epoch·journal/child identity·unknown 슬롯·원자 예약/예산과 원래 결과를 유지한다. actual gate와 250ms 미해결 경계를 우회하지 않는다.
+
+### Workflow P3-D 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 맨 위 P3-D 인계·WORKFLOW-059·backlog 최신 절·validation §14와 Git/관련 코드/시험을 직접 확인한다. 긴 과거 맥락/Claude 문서 리뷰는 반복하지 않는다. 같은 checkout/단일 agent와 모든 미커밋을 보존한다.
+2. 고정 validation runner의 소유 실행/등록 명령·artifact digest·stdout/stderr/exit/timeout·취소·실패 evidence → artifact/export·ContextManifest/runtime dispatch 연결 → usage collector/observer·provider 승인/usage 귀속을 실패 회귀부터 구현한다. P3-D candidate는 Git 결과이며 테스트 통과나 완료를 뜻하지 않는다.
+3. 기존 binding을 새 예약 전에 열고 원래 command/hash/epoch·journal/child identity·unknown 슬롯·예산·후손 invalidation/원래 결과를 유지한다. implementation-only candidate·문서/코드 혼합 DAG와 미지원 저장소 범위를 검토하고 실제 provider gate를 우회하지 않는다. 전체 P3 gate 뒤 승인된 이후 계획을 계속한다.
+
+### Workflow P3-C 이후 — 최신 다음 작업 (2026-12-07)
+
+1. 맨 위 P3-C 인계·WORKFLOW-058·backlog 최신 절·validation §13과 Git/관련 소스/시험만 직접 확인한다. 긴 이전 맥락/리뷰를 반복하지 않는다. 합성 후속은 이미 승인됐으며 추가 승인을 요구하지 않는다.
+2. N개 artifact 공간/common Git identity·WorkspaceLease·불변 commit/ref·allowlist export → 고정 검증 runner → usage observer/collector와 provider 승인/usage 귀속의 실패 회귀부터 이어간다. 기존 선행 참조·후손 invalidation·원래 결과·예산·unknown 슬롯/복구를 유지한다.
+3. ContextManifest는 실제 저장 계획과 전달 bytes를 묶지만 Git base/candidate/전체 diff의 올바름은 artifact/export 계층이 증명해야 한다. normalized review·기각은 정확한 binding/result digest에 묶이며 UI/router 자동 완료는 아직 없다. 실제 provider 활성화·개인 전송/비용·서비스/게시·250ms gate는 별도로 유지한다.
+
+### Workflow P3-B 이후 — 최신 다음 작업 (2026-12-06)
+
+1. 맨 위 P3-B 인계·WORKFLOW-057·backlog 최신 절·validation §12와 Git/관련 소스/시험만 직접 확인한다. 긴 이전 맥락을 다시 읽지 않는다. 원래 최신 요청은 계속 유효하며 Claude 문서 재검토/P0~P2 반복은 필요 없다.
+2. optional runtime 미제출 근거와 기존 workflow 제출 필드를 혼동하지 않는다. 복원은 조회만 하고 binding은 새 예약 전에 생성한다. command/hash/epoch/expected revision·unknown 슬롯·원자 예약·예산·후손 invalidation/불변 결과를 유지한다.
+3. 역할별 Codex/read-only Claude·ContextManifest/review → N개 artifact/common Git identity/lease·불변 commit/ref → 고정 검증 runner·usage 관측/수집의 실패 회귀부터 단일 agent로 진행한다. 주기 관측 API는 구현됐으나 UI 수명·report 표시 연결은 남았다. 합성 후속에 추가 승인을 요구하지 않고 실제 모델/자료/비용/서비스/게시 gate는 유지한다.
+
+### Workflow P3-A 이후 — 최신 다음 작업 (2026-12-06)
+
+1. 맨 위 P3-A 인계·WORKFLOW-056·validation §11·backlog 최신 절과 실제 소스/시험/Git 상태를 읽는다. P3-A는 runtime 기반의 합성 완료이며 P3 전체 gate와 구분한다. 긴 이전 맥락 전문은 다시 읽지 않는다.
+2. binding을 예약 전에 생성하고 복원 command는 조회만 한다. 현재 generic 실행기는 synthetic implementation뿐이다. `WorkflowRuntimeLaunch`에 실제 provider/context 연결을 추가할 때 actual gate를 우회하지 않는다. 원래 command/receipt·journal/자식 identity, expectedCommandRevision, immutable 결과/후손 stale, retry budget을 유지한다.
+3. 남은 P3 adapter/ContextManifest/review/artifact/validation/usage·workflow 부모 SIGKILL/주기 관측을 실패 회귀부터 진행한다. 정본의 실제 gate와 기존 250ms 미해결을 유지하고, 이미 승인된 합성 구현은 재확인 없이 계속한다. 같은 checkout/단일 agent로 모든 미커밋을 보존한다.
+
+### Workflow P3 실행 — 최신 다음 작업 (2026-12-06)
+
+1. 맨 위 P2 완료 인계·WORKFLOW-055·validation §10과 현재 소스/시험/Git 상태를 확인한다. Claude 문서 검토/P0/P1/P2를 다시 실행 전 상태로 되돌리지 않고 모든 미커밋을 보존한다.
+2. 검토된 P3의 실패 회귀 → runtime binding/등록/capability → artifact/ContextManifest/review/validation/usage 연결 → 좁은 합성 검증 순서로 단일 agent가 진행한다. P2의 unknown 슬롯·expectedCommandRevision·원자 예약·후손 invalidation·예산 보존을 유지한다.
+3. 실제 adapter/모델/개인 전송/비용·기기/서비스/계정·사용자 브랜치 반영/게시와 기존 250ms gate를 유지한다. actual gate와 무관한 합성은 새 승인 없이 진행한다. 아래 P2 실행은 이전 인계다.
+
+### Workflow P2 실행 — 최신 다음 작업 (2026-12-06)
+
+1. 맨 위 P1 완료 인계·WORKFLOW-054·validation §9, 현재 소스/시험과 Git 상태를 확인한다. Claude 검토/P0/P1을 완료 전 상태로 되돌리지 않고 모든 미커밋을 보존한다.
+2. 검토된 P2의 실패 회귀 → 그래프/스케줄러/코디네이터 → 두 프로젝트 합성 diamond·중복 완료·순서 역전·취소·복원 검증을 단일 agent로 진행한다. graph의 완료는 typed synthetic artifact/validation evidence에 묶고 실제 실행 성공으로 표시하지 않는다.
+3. P2 이후 단계별 계획을 이어가되 실제 adapter/모델/개인 전송/비용·기기/서비스/계정·사용자 브랜치 반영/게시와 기존 250ms gate를 유지한다. 새 승인/같은 설계 확인을 반복 요청하지 않는다.
+
+아래 다음 작업은 P1 완료 이전 기록이다.
+
+### Workflow P1 실행 — 최신 다음 작업 (2026-12-06)
+
+1. 위 최신 인계·WORKFLOW-053·workflow 정본/검토/validation과 현재 Git·코드를 확인한다. P0 실제 문서 리뷰/40개 합성 통과를 반복 요청 없이 이어받는다.
+2. `executing-plans`에 따라 P1의 실패 회귀 → 모델/policy/측정 값 → 별도 sidecar store/intent/event → 복구/중복/저장 실패 검증을 좁게 진행한다. 기존 source/runtime DB·guard·모바일 DTO는 변경하지 않는다.
+3. P1 완료 후 단계별 gate로 후속 합성을 진행하되 실제 adapter/모델 smoke와 기존 250ms gate는 분리한다. 새 결과를 validation/맥락에 기록하고 요청 없는 commit/push/PR·배포는 하지 않는다.
+
+아래 다음 작업은 P0 완료 이전의 기록이다.
+
+
+### Claude 검토 반영 후 P0 착수 — 최신 요청 (2026-12-06)
+
+1. 위 새 채팅 인계와 workflow 문서 3개, 현재 소스·Git 상태를 확인한다. 단일 agent로 같은 checkout을 사용하고 기존 변경을 보존한다.
+2. 사용자 요청대로 Claude에 설계/계획을 실제 검토받고, 지적의 근거를 확인하여 문서에 반영한다. 승인된 문서 밖의 개인 자료를 자동 전송하지 않는다.
+3. P0의 합성 기준선·정적 CLI/schema·실행 등록/리뷰/usage 계약을 검증하고 결과와 남은 실제 실행 gate를 기록한다. 아래 문서화 당시 ‘다음 구현 요청 시’는 이번 요청으로 갱신됐다.
+
+### Workflow MVP — 다음 구현 요청 시 (2026-12-06)
+
+1. [설계](../workflow-mvp-design.md), [구현 계획](../workflow-mvp-implementation-plan.md), [측정 계약](../workflow-mvp-evaluation.md)을 읽는다. 현재 요청인 문서화는 완료했으며 구현은 미착수다.
+2. 구현 요청 후 P0의 현재 코드·관련 합성 baseline과 제공자 capability를 확인하고 P1 업무 모델/별도 저장/계측부터 시작한다. 실제 Claude review·모델/선정 코드 전송·개인 저장소 사용은 허용된 범위에서만 검증한다.
+3. 효율/품질을 주장하기 전 동일 조건의 수동 기준선·파일럿·사전 고정한 비교를 수행한다. usage 미확인/누락과 만족도 미응답을 0으로 채우지 않는다.
+4. 아래 기존 스케줄링/승인 지연 문제는 별도 미해결이다. 새 MVP 문서/합성 검증으로 해당 원인을 확정하거나 해결 처리하지 않는다.
+
+### 현재 우선순위 — 스케줄링 조사 후 (2026-11-28)
+
+1. [스케줄링 직접 연결](../m7-a3-output-validation.md#2026-11-28-스케줄링-직접-연결과-관측-영향-대조)은 검증했지만 실제 250ms 초과는 미해결이다. 동일 전체 추적을 반복하기 전에 spawn/XPC/협동 실행에 대한 관측 영향을 작은 대조로 분리하거나 더 낮은 영향의 수집 경계를 검증한다.
+2. 최종 스케줄링 추적 전체의 9실패/17 issues, 무커널 전체의 stdin 1실패, 무계측 복원 뒤 관련 62 및 별도 2 통과를 구분한다. 제품/시험 변경 0이며 자료는 `.build/diagnostics/p99-scheduling-20261128`에 보존했다. 원래 250ms·실제 출력 겹침·보호 검사를 유지한다.
+3. 실제 모델·Android 실기·개인 자료·서비스/OS/계정·비용·배포·추가 Git 게시 보류를 유지한다.
+
+아래는 이번 스케줄링 조사 전 우선순위 기록이다.
+
+### 현재 우선순위 (2026-11-28)
+
+1. [백업 조회 경쟁 대조](../m7-a3-output-validation.md#2026-11-28-승인-부하와-백업-조회-경쟁-대조) 이후 남은 것은 실제 250ms 초과와 같은 승인·직전 출력의 내부 호출, CPU 실행/실행 큐/차단 구간을 연결하는 관측이다. RUNNING·경쟁 계수만으로 원인을 확정하거나 무가설 전체 실행을 반복하지 않는다.
+2. 제품/시험 변경 0, 계측 전체 553 통과·2 건너뜀과 무계측 관련 62 통과를 구분한다. 원래 기준·보호 검사를 유지하며 새 자료는 Git 제외 `.build/diagnostics/p99-contention-20261128`에 보존했다.
+3. 실제 모델·Android 실기·개인 자료·서비스/OS/계정·비용·배포·추가 Git 게시 보류를 유지한다.
+
+### 이전 우선순위 (2026-11-26)
 
 1. [파일 작업 관측](../m7-a3-output-validation.md#2026-11-26-sqlite-파일-작업과-관측-비용-분리)의 보호 검사 69.566ms 내부를 정체성 검사·메타데이터·백업 제외 확인으로 나누고 대기 표본과 연결한다. 작은 대조가 먼저이며, 특정 호출의 원인이 확인되기 전 제품 최적화·기준 완화는 하지 않는다.
 2. 기존 승인 p99 250ms 초과는 미해결로 유지한다. 이번 553 통과/2 건너뜀 두 계측 실행과 복원 후 관련 62 통과는 원인 해결 증거가 아니다. 자료는 Git 제외 `.build/diagnostics/p99-20261126`에 보존했다.

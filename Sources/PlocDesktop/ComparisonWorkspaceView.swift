@@ -68,7 +68,6 @@ struct ComparisonWorkspaceView: View {
                 if !allowsDrawer, let citationDrawer { citationSheet = citationDrawer; self.citationDrawer = nil }
             }
         }
-        .frame(minWidth: 1100, minHeight: 740)
         .comparisonFont(.body)
         .sheet(item: $viewer) { value in ComparisonTextViewer(value: value) }
         .sheet(item: $citationSheet, onDismiss: restoreCitationFocus) { value in

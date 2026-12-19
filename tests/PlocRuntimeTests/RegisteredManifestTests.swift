@@ -26,20 +26,32 @@ import Testing
         }
         await f.runtime.grant([executable]) {
             var process = ploc_process()
+            let spawnStarted = ContinuousClock.now
             let result = withStrings([]) { args in
                 withStrings(["PATH=/usr/bin:/bin", "PLOC_TEST_MODE=1", "PLOC_TEST_ROOT=\(f.project.path)", "PLOC_TEST_EXECUTABLE=\(executable.path)"]) { environment in
                     ploc_spawn_registered(f.runtime.launcher.path, executable.path, f.project.path, 500, &manifest, args, environment, &process)
                 }
             }
+            let spawnFinished = ContinuousClock.now
             #expect(result == 0)
             guard result == 0 else { return }
             defer {
                 for fd in [process.input_fd, process.output_fd, process.error_fd, process.ready_fd, process.gate_fd] where fd >= 0 { Darwin.close(fd) }
             }
             var ready = pollfd(fd: process.ready_fd, events: Int16(POLLIN), revents: 0)
+            let pollStarted = ContinuousClock.now
             let readable = poll(&ready, 1, 1000)
+            let pollError = readable < 0 ? errno : 0
+            let pollFinished = ContinuousClock.now
             var byte: UInt8 = 0
-            #expect(readable > 0)
+            if readable <= 0 {
+                // Observe before the test's cleanup SIGKILL masks the original state.
+                // WNOWAIT keeps waitpid ownership and the existing timeout unchanged.
+                var exit = siginfo_t()
+                let probe = waitid(P_PID, id_t(process.pid), &exit, WEXITED | WNOHANG | WNOWAIT)
+                let probeError = probe < 0 ? errno : 0
+                Issue.record("Manifest \(field): spawn=\(spawnStarted.duration(to: spawnFinished)), beforePoll=\(spawnFinished.duration(to: pollStarted)), poll=\(pollStarted.duration(to: pollFinished)), result=\(readable), errno=\(pollError), revents=\(ready.revents), waitid=\(probe), waitErrno=\(probeError), childPID=\(exit.si_pid), childCode=\(exit.si_code), childStatus=\(exit.si_status)")
+            }
             if readable > 0 { #expect(Darwin.read(process.ready_fd, &byte, 1) == 0) }
             else { _ = kill(process.pid, SIGKILL) }
             var status: Int32 = 0

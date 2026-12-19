@@ -11,6 +11,7 @@ actor CodexProvider: RuntimeApprovalWriter {
         var approval: RuntimeApproval?
         var answer: RuntimeApprovalAnswer?
         var continuation: CheckedContinuation<RuntimeReceipt.Delivery, Never>?
+        var modelRequest: WorkflowModelRequest?
     }
     private let process: OwnedProcess
     private let context: RuntimeExecutionContext
@@ -19,6 +20,8 @@ actor CodexProvider: RuntimeApprovalWriter {
     private let reviewing: Bool
     private let requestTimeout: TimeInterval
     private let approvalTimeout: TimeInterval
+    private let usage: WorkflowUsageCollector?
+    private let modelRequest: WorkflowModelRequest?
     private let connectionGeneration = UUID()
     private var registry = CodexApprovalRegistry(now: { DispatchTime.now().uptimeNanoseconds })
     private var outgoing: [Frame] = []
@@ -45,9 +48,12 @@ actor CodexProvider: RuntimeApprovalWriter {
     private var effects: [String: RuntimeApprovalScope] = [:]
 
     init(process: OwnedProcess, context: RuntimeExecutionContext, directory: URL, sessionID: String?, reviewing: Bool,
-         requestTimeout: TimeInterval, approvalTimeout: TimeInterval) {
+         requestTimeout: TimeInterval, approvalTimeout: TimeInterval, usage: WorkflowUsageCollector? = nil,
+         modelRequest: WorkflowModelRequest? = nil) {
         self.process = process; self.context = context; self.directory = directory; existingSession = sessionID
         self.reviewing = reviewing; self.requestTimeout = requestTimeout; self.approvalTimeout = approvalTimeout
+        self.usage = usage
+        self.modelRequest = modelRequest
     }
     nonisolated static func arguments(reviewing: Bool) -> [String] {
         reviewing ? CLIConfiguration.codexOptions + ["-c", "sandbox_mode=\"read-only\"", "-c", "approval_policy=\"never\"",
@@ -59,6 +65,7 @@ actor CodexProvider: RuntimeApprovalWriter {
         try await withTaskCancellationHandler {
             do {
                 guard reader == nil, !closed else { throw RuntimeFailure.notReady }
+                try modelRequest?.validate(provider: .codex)
                 reader = Task { [weak self] in
                     while !Task.isCancelled {
                         guard let self else { return }
@@ -69,17 +76,16 @@ actor CodexProvider: RuntimeApprovalWriter {
                 }
                 try await openSession()
                 try ensureOpen()
-                // This callback commits the exact provider ID before any prompt leaves stdin.
-                try await context.persistSession(try requireSession())
-                try ensureOpen()
                 try Task.checkCancellation()
                 starting = true
                 var params: [String: Any] = ["threadId": try requireSession(), "input": [["type": "text", "text": context.run.goal]]]
+                if let modelRequest { params["model"] = modelRequest.model; params["effort"] = modelRequest.effort }
                 if reviewing { params["approvalPolicy"] = "never"; params["sandboxPolicy"] = ["type": "readOnly"] }
                 let result = try await request("turn/start", params: params)
                 guard let id = (result["turn"] as? [String: Any])?["id"] as? String, !id.isEmpty,
                       turnID == nil || turnID == id else { throw RuntimeFailure.invalidScope }
                 if outcome == nil { turnID = id }
+                usage?.confirmTurn(id)
                 startConfirmed = true
                 starting = false
                 let requests = earlyRequests; earlyRequests.removeAll()
@@ -132,6 +138,12 @@ actor CodexProvider: RuntimeApprovalWriter {
             params["config"] = overrides
         }
         if let existingSession { params["threadId"] = existingSession }
+        if let modelRequest {
+            params["model"] = modelRequest.model
+            var config = params["config"] as? [String: Any] ?? [:]
+            config["model_reasoning_effort"] = modelRequest.effort
+            params["config"] = config
+        }
         let result = try await request(existingSession == nil ? "thread/start" : "thread/resume", params: params)
         guard let thread = result["thread"] as? [String: Any], let id = thread["id"] as? String, !id.isEmpty,
               existingSession == nil || id == existingSession,
@@ -148,6 +160,12 @@ actor CodexProvider: RuntimeApprovalWriter {
             }
         }
         sessionID = id
+        // Publish observer identity only after the journal commits the exact provider ID.
+        try ensureOpen()
+        try await context.persistSession(id)
+        try ensureOpen()
+        usage?.openSession(id, fresh: existingSession == nil && (thread["turns"] as? [Any])?.isEmpty == true,
+                           model: result["model"] as? String)
     }
 
     private func requireSession() throws -> String {
@@ -179,7 +197,7 @@ actor CodexProvider: RuntimeApprovalWriter {
         guard bytes.count <= 256 * 1024, outgoing.reduce(0, { $0 + $1.bytes.count - $1.offset }) + bytes.count <= 256 * 1024 else {
             throw RuntimeFailure.quotaExceeded
         }
-        outgoing.append(Frame(bytes: bytes))
+        outgoing.append(Frame(bytes: bytes, modelRequest: value["method"] as? String == "turn/start" ? modelRequest : nil))
         try flush()
     }
     private func flush() throws {
@@ -207,6 +225,7 @@ actor CodexProvider: RuntimeApprovalWriter {
             outgoing[0] = frame
             if frame.offset == frame.bytes.count {
                 outgoing.removeFirst()
+                if let request = frame.modelRequest { usage?.modelRequestSent(request) }
                 if let approval = frame.approval, let answer = frame.answer {
                     if answer.allow, approval.scope.method == "item/commandExecution/requestApproval",
                        let installed = registry.installed[approval.id],
@@ -255,6 +274,10 @@ actor CodexProvider: RuntimeApprovalWriter {
             return
         }
         let params = message["params"] as? [String: Any] ?? [:]
+        if method == "thread/tokenUsage/updated", message["id"] == nil {
+            usage?.codexUsage(params)
+            return
+        }
         if let rawID = message["id"] {
             if starting, !startConfirmed {
                 let bytes = try JSONSerialization.data(withJSONObject: message)
@@ -330,6 +353,7 @@ actor CodexProvider: RuntimeApprovalWriter {
         case "turn/completed":
             let status = (params["turn"] as? [String: Any])?["status"] as? String
             guard status == "completed" || status == "interrupted" || status == "failed" else { throw RuntimeFailure.connectionLost }
+            usage?.codexCompleted(status: status!)
             registry.invalidate(runID: context.run.id, generation: context.run.generation)
             stopping = true
             try flush()

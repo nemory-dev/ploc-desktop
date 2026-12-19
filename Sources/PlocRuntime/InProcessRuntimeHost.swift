@@ -4,6 +4,10 @@ import Foundation
 import PlocCore
 import PlocRuntimeProtocol
 
+enum RuntimeApprovalCheckpoint: Equatable, Sendable {
+    case beforeClaim, afterClaim, beforeWrite, afterWrite, afterSettlement
+}
+
 /// Owns the synchronous journal boundary independently of UI and transport.
 /// Fresh local registration and synthetic imports use separate, explicit initialization paths.
 public actor InProcessRuntimeHost: RuntimeHost {
@@ -33,22 +37,26 @@ public actor InProcessRuntimeHost: RuntimeHost {
     private var activeWrites = 0
     private var observedApprovals: Set<UUID> = []
     private var writeDrainWaiters: [CheckedContinuation<Void, Never>] = []
+    private let approvalCheckpoint: @Sendable (RuntimeApprovalCheckpoint) throws -> Void
 
     public init(syntheticDirectory: URL, execution: any RuntimeExecution, outputBudget: RuntimeOutputBudget = .init()) throws {
         let root = try OwnedProcess.validateSyntheticRoot(syntheticDirectory)
         guard syntheticDirectory.path == root.path else { throw RuntimeFailure.invalidScope }
         try self.init(directory: root, execution: execution, outputBudget: outputBudget, sourceCheck: nil)
     }
-    init(localDirectory: URL, sourceCheck: @escaping @Sendable () throws -> Void) throws {
+    init(localDirectory: URL, sourceCheck: @escaping @Sendable () throws -> Void,
+         approvalCheckpoint: @escaping @Sendable (RuntimeApprovalCheckpoint) throws -> Void = { _ in }) throws {
         try RuntimeStoragePolicy.privateDirectory(localDirectory)
         try self.init(directory: localDirectory,
             execution: SyntheticRuntimeExecution(launcher: URL(fileURLWithPath: "/unsupported"),
                 executable: URL(fileURLWithPath: "/unsupported"), directory: localDirectory),
-            outputBudget: .init(), sourceCheck: sourceCheck)
+            outputBudget: .init(), sourceCheck: sourceCheck, approvalCheckpoint: approvalCheckpoint)
     }
     private init(directory root: URL, execution: any RuntimeExecution, outputBudget: RuntimeOutputBudget,
-                 sourceCheck: (@Sendable () throws -> Void)?) throws {
+                 sourceCheck: (@Sendable () throws -> Void)?,
+                 approvalCheckpoint: @escaping @Sendable (RuntimeApprovalCheckpoint) throws -> Void = { _ in }) throws {
         localSourceCheck = sourceCheck; freshLocal = sourceCheck != nil
+        self.approvalCheckpoint = approvalCheckpoint
         let lockDirectory = root.appendingPathComponent("locks")
         var lockInfo = stat()
         if lstat(lockDirectory.path, &lockInfo) == 0 {
@@ -89,6 +97,37 @@ public actor InProcessRuntimeHost: RuntimeHost {
     public func queryReceipt(_ commandID: UUID) throws -> RuntimeReceipt {
         guard !closed else { throw RuntimeFailure.notReady }
         return try read { try journal.receipt(commandID) }
+    }
+
+    /// Trusted local workflow read: one actor turn binds receipt, run and bounded history to one revision.
+    /// It does not add a wire capability or infer missing milestones from a restored state string.
+    func workflowObservation(commandID: UUID) throws -> WorkflowRuntimeJournalObservation {
+        guard !closed else { throw RuntimeFailure.notReady }
+        return try read {
+            let snapshot = try journal.snapshot()
+            let receipt: RuntimeReceipt?
+            do { receipt = try journal.receipt(commandID) } catch RuntimeFailure.notFound { receipt = nil }
+            // One bounded journal page (at most 64 events / 240 KiB) per observation.
+            // A longer history is partial; it cannot prove that dispatch never occurred.
+            let page = try journal.events(after: 0)
+            return .init(snapshot: snapshot, receipt: receipt, events: page.events,
+                         historyComplete: !page.hasMore && page.nextSequence == snapshot.eventSequence)
+        }
+    }
+
+    /// Local-only request/receipt projection from one journal revision; never includes answer text.
+    func workflowProviderRequests(commandID: UUID) throws -> WorkflowProviderRequestObservation {
+        guard !closed, !closing else { throw RuntimeFailure.notReady }
+        return try read {
+            let snapshot = try journal.snapshot()
+            let items = try journal.approvalRecords().map { record in
+                WorkflowProviderRequestObservation.Item(approval: record.approval,
+                    receipt: try record.commandID.map { try journal.receipt($0) }, receivedAt: record.receivedAt)
+            }
+            let receipt: RuntimeReceipt?
+            do { receipt = try journal.receipt(commandID) } catch RuntimeFailure.notFound { receipt = nil }
+            return .init(snapshot: snapshot, startReceipt: receipt, items: items)
+        }
     }
 
     // Local trusted workspace operations. Never expose executable configuration on the wire.
@@ -368,8 +407,11 @@ public actor InProcessRuntimeHost: RuntimeHost {
         guard command.expectedRevision == snapshot.revision else { throw RuntimeFailure.staleRevision }
         guard approval.state == .pending, let writer = approvalWriters[approval.id] else { throw RuntimeFailure.notReady }
         let claimID = UUID()
+        try approvalCheckpoint(.beforeClaim)
         _ = try accept(admission, attempt: attempt) { try mutate { try journal.claimApproval(command, hash: hash, record: record, digest: digest, claimID: claimID) } }
+        try approvalCheckpoint(.afterClaim)
         _ = try mutate { try journal.settleApproval(command.commandID, delivery: .dispatching) }
+        try approvalCheckpoint(.beforeWrite)
         activeWrites += 1
         defer {
             activeWrites -= 1
@@ -379,10 +421,13 @@ public actor InProcessRuntimeHost: RuntimeHost {
             }
         }
         let delivery = await writer.writeIfCurrent(answer, approval: approval, claimID: claimID)
+        try approvalCheckpoint(.afterWrite)
         // The writer checked its current connection/scope at the actual syscall. Its
         // result may be less certain than the durable decision and never causes retry.
         let settled = delivery == .written && observedApprovals.contains(approval.id) ? .observed : delivery
-        return try mutate { try journal.settleApproval(command.commandID, delivery: settled) }
+        let receipt = try mutate { try journal.settleApproval(command.commandID, delivery: settled) }
+        try approvalCheckpoint(.afterSettlement)
+        return receipt
     }
 
     private func persistSession(_ id: String, runID: UUID, generation: UUID) throws {
@@ -470,7 +515,7 @@ public actor InProcessRuntimeHost: RuntimeHost {
             try checkWorkspaceSource()
             try journal.ensureInputCapacity()
             var run = try journal.run(initial.id)
-            guard !closed, !closing, !blocked, !Task.isCancelled, run.generation == initial.generation, run.state == .preparing else {
+            guard !closed, !closing, !workspaceDraining, !blocked, !Task.isCancelled, run.generation == initial.generation, run.state == .preparing else {
                 let stopped = prepared.stop()
                 try finishCancelled(run, stopped: stopped, sentGO: false)
                 return
@@ -532,9 +577,11 @@ public actor InProcessRuntimeHost: RuntimeHost {
     func stopAllWorkspaceExecutions() async {
         workspaceDraining = true
         let pending = Array(jobs.values)
+        // Revoke queued input before synchronous stop/reaping can delay this actor.
+        // workspaceDraining also prevents preparation from sending GO while we yield.
+        for scope in Array(approvalScopes.values) { await revokeApprovals(runID: scope.runID, generation: scope.runGeneration) }
         for job in pending { job.cancel() }
         for handle in handles.values { _ = handle.stop() }
-        for scope in Array(approvalScopes.values) { await revokeApprovals(runID: scope.runID, generation: scope.runGeneration) }
         for job in pending { await job.value }
     }
 
@@ -547,9 +594,11 @@ public actor InProcessRuntimeHost: RuntimeHost {
         }
         closing = true
         let pending = Array(jobs.values)
+        // Memory owns revocation even if the journal is unreadable. Do it before
+        // cancellation/stop can wait for an owned child or its collection lock.
+        for scope in Array(approvalScopes.values) { await revokeApprovals(runID: scope.runID, generation: scope.runGeneration) }
         for job in pending { job.cancel() }
         for handle in handles.values { _ = handle.stop() }
-        for scope in Array(approvalScopes.values) { await revokeApprovals(runID: scope.runID, generation: scope.runGeneration) }
         if activeWrites > 0 { await withCheckedContinuation { writeDrainWaiters.append($0) } }
         for job in pending { await job.value }
         outputLeases.removeAll()

@@ -8,6 +8,8 @@ private let runtimeTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.sel
 
 struct RuntimeApprovalRecord: Codable {
     var approval: RuntimeApproval
+    /// Local receipt time, absent from older records and never inferred from a deadline.
+    var receivedAt: Date? = nil
     var commandID: UUID?
     var claimID: UUID?
     var decisionDigest: String?
@@ -463,7 +465,7 @@ final class RuntimeJournal {
     func insertApproval(_ approval: RuntimeApproval) throws {
         try transaction {
             guard try scalar("SELECT count(*) FROM approvals") < 256 else { throw RuntimeFailure.quotaExceeded }
-            let bytes = try encode(RuntimeApprovalRecord(approval: approval))
+            let bytes = try encode(RuntimeApprovalRecord(approval: approval, receivedAt: Date()))
             // Reserve room for the bounded decision/claim metadata added later.
             guard try scalar("SELECT COALESCE(SUM(length(payload) + 512), 0) FROM approvals") + Int64(bytes.count) + 512 <= 256 * 1024 else { throw RuntimeFailure.quotaExceeded }
             try write("INSERT INTO approvals VALUES(?, ?, ?)", values: [.text(approval.id.uuidString), .text(approval.scope.runID.uuidString),
